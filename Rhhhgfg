@@ -1,4 +1,4 @@
--- loihud Auto Chest V3 - Lum ca Server + Bay muot it giat + Tu Hop khi het ruong
+-- loihud Auto Chest V5 - Chinh thoi gian bay theo giay (mac dinh 1.0s) + Gioi han khong giat
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -11,14 +11,16 @@ local LocalPlayer = Players.LocalPlayer
 
 local Config = {
 	Team = "Pirates",        -- "Pirates" hoặc "Marines"
-	FlySpeed = 360,          -- Tốc độ bay toàn server (320 - 420 thường mượt nhất)
-	MaxFlyTime = 6,          -- Giới hạn thời gian bay cho 1 rương xa
-	HopWhenEmpty = 3.5,      -- Đợi bao lâu không còn rương thì đổi server
+	StepTime = 1.00,         -- Thời gian (giây) cho mỗi chặng bay (mặc định 1s)
+	SafeMaxSpeed = 295,      -- Trần tốc độ an toàn (< 300) để không bị giật
+	StepDistance = 180,
+	MaxChestTime = 8,
+	HopWhenEmpty = 3.5,
 }
 
 local Toggles = {
 	AutoChest = true,
-	AutoHop = true,          -- Tự đổi server khi quét sạch cả server
+	AutoHop = true,
 	Noclip = true,
 }
 
@@ -26,7 +28,7 @@ local activeTween = nil
 local collectedCount = 0
 local statusLbl = nil
 local countLbl = nil
-local speedLbl = nil
+local timeLbl = nil
 local noChestTime = nil
 local skippedOrDone = {}
 local isTweening = false
@@ -50,22 +52,23 @@ local function updateCount()
 	end
 end
 
-local function updateSpeedLbl()
-	if speedLbl then
+local function updateTimeLbl()
+	Config.StepTime = math.clamp(tonumber(string.format("%.2f", Config.StepTime)) or 1.00, 0.20, 5.00)
+	if timeLbl then
 		pcall(function()
-			speedLbl.Text = "Speed: " .. tostring(Config.FlySpeed)
+			timeLbl.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
 		end)
 	end
 end
 
 local function ensureStabilizer(root)
 	if not root then return nil end
-	local bv = root:FindFirstChild("loihudServerBV")
+	local bv = root:FindFirstChild("loihudTimeBV")
 	if not bv then
 		bv = Instance.new("BodyVelocity")
-		bv.Name = "loihudServerBV"
+		bv.Name = "loihudTimeBV"
 		bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-		bv.P = 1500
+		bv.P = 1250
 		bv.Velocity = Vector3.zero
 		bv.Parent = root
 	else
@@ -87,7 +90,7 @@ local function stopAllMove()
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.AssemblyAngularVelocity = Vector3.zero
 		end)
-		local bv = root:FindFirstChild("loihudServerBV")
+		local bv = root:FindFirstChild("loihudTimeBV")
 		if bv then bv:Destroy() end
 	end
 end
@@ -108,7 +111,6 @@ local function ensureTeam()
 	return LocalPlayer.Team ~= nil
 end
 
--- Xuyên vật cản & triệt tiêu quán tính rơi/giật khi đang bay
 RunService.Stepped:Connect(function()
 	local char = LocalPlayer.Character
 	if not char then return end
@@ -182,7 +184,7 @@ local function buildMenu()
 	Instance.new("UICorner", miniBtn).CornerRadius = UDim.new(0, 8)
 
 	local panel = Instance.new("Frame")
-	panel.Size = UDim2.new(0, 225, 0, 232)
+	panel.Size = UDim2.new(0, 235, 0, 232)
 	panel.Position = UDim2.new(0.03, 0, 0.22, 0)
 	panel.BackgroundColor3 = Color3.fromRGB(18, 22, 32)
 	panel.BorderSizePixel = 0
@@ -283,23 +285,24 @@ local function buildMenu()
 	addToggle("AutoHop", "Auto Hop", 2)
 	addToggle("Noclip", "Noclip", 3)
 
-	local speedRow = Instance.new("Frame")
-	speedRow.Size = UDim2.new(1, 0, 0, 28)
-	speedRow.LayoutOrder = 4
-	speedRow.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
-	speedRow.Parent = holder
-	Instance.new("UICorner", speedRow).CornerRadius = UDim.new(0, 6)
+	-- Chỉnh thời gian bay (giây) trực tiếp trên menu
+	local timeRow = Instance.new("Frame")
+	timeRow.Size = UDim2.new(1, 0, 0, 28)
+	timeRow.LayoutOrder = 4
+	timeRow.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
+	timeRow.Parent = holder
+	Instance.new("UICorner", timeRow).CornerRadius = UDim.new(0, 6)
 
-	speedLbl = Instance.new("TextLabel")
-	speedLbl.Size = UDim2.new(1, -68, 1, 0)
-	speedLbl.Position = UDim2.new(0, 8, 0, 0)
-	speedLbl.BackgroundTransparency = 1
-	speedLbl.Text = "Speed: " .. tostring(Config.FlySpeed)
-	speedLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	speedLbl.Font = Enum.Font.GothamBold
-	speedLbl.TextSize = 11
-	speedLbl.TextXAlignment = Enum.TextXAlignment.Left
-	speedLbl.Parent = speedRow
+	timeLbl = Instance.new("TextLabel")
+	timeLbl.Size = UDim2.new(1, -68, 1, 0)
+	timeLbl.Position = UDim2.new(0, 8, 0, 0)
+	timeLbl.BackgroundTransparency = 1
+	timeLbl.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
+	timeLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	timeLbl.Font = Enum.Font.GothamBold
+	timeLbl.TextSize = 11
+	timeLbl.TextXAlignment = Enum.TextXAlignment.Left
+	timeLbl.Parent = timeRow
 
 	local decBtn = Instance.new("TextButton")
 	decBtn.Size = UDim2.new(0, 26, 0, 22)
@@ -309,11 +312,11 @@ local function buildMenu()
 	decBtn.Font = Enum.Font.GothamBold
 	decBtn.TextSize = 12
 	decBtn.Text = "-"
-	decBtn.Parent = speedRow
+	decBtn.Parent = timeRow
 	Instance.new("UICorner", decBtn).CornerRadius = UDim.new(0, 5)
 	decBtn.MouseButton1Click:Connect(function()
-		Config.FlySpeed = math.max(150, Config.FlySpeed - 50)
-		updateSpeedLbl()
+		Config.StepTime = Config.StepTime - 0.10
+		updateTimeLbl()
 	end)
 
 	local incBtn = Instance.new("TextButton")
@@ -324,170 +327,5 @@ local function buildMenu()
 	incBtn.Font = Enum.Font.GothamBold
 	incBtn.TextSize = 12
 	incBtn.Text = "+"
-	incBtn.Parent = speedRow
-	Instance.new("UICorner", incBtn).CornerRadius = UDim.new(0, 5)
-	incBtn.MouseButton1Click:Connect(function()
-		Config.FlySpeed = math.min(800, Config.FlySpeed + 50)
-		updateSpeedLbl()
-	end)
-
-	local hopBtn = Instance.new("TextButton")
-	hopBtn.Size = UDim2.new(1, 0, 0, 28)
-	hopBtn.LayoutOrder = 5
-	hopBtn.BackgroundColor3 = Color3.fromRGB(180, 115, 30)
-	hopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	hopBtn.Font = Enum.Font.GothamBold
-	hopBtn.TextSize = 12
-	hopBtn.Text = "Hop Server Now"
-	hopBtn.Parent = holder
-	Instance.new("UICorner", hopBtn).CornerRadius = UDim.new(0, 6)
-	hopBtn.MouseButton1Click:Connect(hopServer)
-end
-
-pcall(buildMenu)
-
-local function isChestValid(obj)
-	if not obj or not obj.Parent or skippedOrDone[obj] then
-		return false
-	end
-	if obj:GetAttribute("IsDisabled") then
-		return false
-	end
-	return true
-end
-
-local function findNextChest(root)
-	local bestObj, bestPos, bestDist = nil, nil, math.huge
-
-	for _, c in ipairs(CollectionService:GetTagged("_ChestTagged")) do
-		if isChestValid(c) then
-			local cf = c:IsA("Model") and c:GetPivot() or (c:IsA("BasePart") and c.CFrame)
-			if cf then
-				local d = (root.Position - cf.Position).Magnitude
-				if d < bestDist then
-					bestDist = d
-					bestObj = c
-					bestPos = cf.Position
-				end
-			end
-		end
-	end
-
-	if bestPos then
-		return bestObj, bestPos, bestDist
-	end
-
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and obj:FindFirstChild("TouchInterest") and isChestValid(obj) then
-			if string.find(string.lower(obj.Name), "chest", 1, true) then
-				local d = (root.Position - obj.Position).Magnitude
-				if d < bestDist then
-					bestDist = d
-					bestObj = obj
-					bestPos = obj.Position
-				end
-			end
-		end
-	end
-
-	return bestObj, bestPos, bestDist
-end
-
-local function glideSmoothly(targetPos, chestObj)
-	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not root or not hum or hum.Health <= 0 then return false end
-
-	if activeTween then
-		pcall(function() activeTween:Cancel() end)
-		activeTween = nil
-	end
-
-	ensureStabilizer(root)
-	isTweening = true
-
-	local goal = CFrame.new(targetPos + Vector3.new(0, 0.5, 0))
-	local dist = (root.Position - goal.Position).Magnitude
-	local dur = math.clamp(dist / Config.FlySpeed, 0.04, Config.MaxFlyTime)
-
-	local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = goal })
-	activeTween = tw
-	tw:Play()
-
-	local t0 = os.clock()
-	while tw.PlaybackState == Enum.EasingPlaybackState.Playing do
-		if not Toggles.AutoChest or (os.clock() - t0) > (dur + 0.6) then
-			break
-		end
-		if chestObj and not isChestValid(chestObj) then
-			break
-		end
-		task.wait(0.03)
-	end
-
-	isTweening = false
-	if activeTween then
-		pcall(function() activeTween:Cancel() end)
-		activeTween = nil
-	end
-	return true
-end
-
--- Vòng lặp gom rương toàn server
-task.spawn(function()
-	while true do
-		if Toggles.AutoChest then
-			local ok, err = pcall(function()
-				if not ensureTeam() then return end
-
-				local char = LocalPlayer.Character
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				if not root or not hum or hum.Health <= 0 then
-					setStatus("Respawning...", Color3.fromRGB(235, 165, 60))
-					task.wait(0.5)
-					return
-				end
-
-				ensureStabilizer(root)
-
-				local chestObj, chestPos, dist = findNextChest(root)
-				if chestPos then
-					noChestTime = nil
-					setStatus("Server Fly (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
-					glideSmoothly(chestPos, chestObj)
-
-					task.wait(0.05)
-					if not chestObj or not chestObj.Parent or chestObj:GetAttribute("IsDisabled") then
-						collectedCount = collectedCount + 1
-						updateCount()
-						if chestObj then skippedOrDone[chestObj] = true end
-					else
-						-- Đánh dấu tạm qua để không bị kẹt 1 rương lỗi khi lụm cả server
-						skippedOrDone[chestObj] = true
-					end
-				else
-					setStatus("Server Cleared!", Color3.fromRGB(240, 190, 75))
-					if not noChestTime then
-						noChestTime = os.clock()
-					elseif Toggles.AutoHop and (os.clock() - noChestTime >= Config.HopWhenEmpty) then
-						hopServer()
-						task.wait(3)
-					end
-					task.wait(0.35)
-				end
-			end)
-
-			if not ok then
-				setStatus("Err: " .. string.sub(tostring(err), 1, 18), Color3.fromRGB(255, 90, 90))
-			end
-		else
-			stopAllMove()
-			setStatus("OFF", Color3.fromRGB(235, 100, 100))
-			task.wait(0.2)
-		end
-
-		task.wait(0.03)
-	end
-end)
+	incBtn.Parent = timeRow
+	Instance.new("UICorner", incBtn).CornerRadius = U
