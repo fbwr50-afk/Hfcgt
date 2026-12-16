@@ -1,331 +1,58 @@
--- loihud Auto Chest V6 - UI luon len truoc + Time 1.00s + Bay muot khong giat
+-- loihud Mini UI Test - Kiem tra xem UI len tren Arceus X khong
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
-local RunService = game:GetService("RunService")
-local CollectionService = game:GetService("CollectionService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
-
 local LocalPlayer = Players.LocalPlayer
 
-local Config = {
-	Team = "Pirates",
-	StepTime = 1.00,
-	SafeMaxSpeed = 295,
-	StepDistance = 180,
-	MaxChestTime = 8,
-	HopWhenEmpty = 3.5,
-}
-
-local Toggles = {
-	AutoChest = true,
-	AutoHop = true,
-	Noclip = true,
-}
-
-local activeTween = nil
-local collectedCount = 0
-local statusLbl = nil
-local countLbl = nil
-local timeLbl = nil
-local noChestTime = nil
-local skippedOrDone = {}
-local isTweening = false
-
-local function setStatus(text, color)
-	if statusLbl then
-		pcall(function()
-			statusLbl.Text = "Status: " .. tostring(text)
-			if color then
-				statusLbl.TextColor3 = color
-			end
-		end)
-	end
-end
-
-local function updateCount()
-	if countLbl then
-		pcall(function()
-			countLbl.Text = "Chest: " .. tostring(collectedCount)
-		end)
-	end
-end
-
-local function updateTimeLbl()
-	local num = tonumber(Config.StepTime) or 1.00
-	if num < 0.20 then num = 0.20 end
-	if num > 5.00 then num = 5.00 end
-	Config.StepTime = math.floor(num * 100 + 0.5) / 100
-	if timeLbl then
-		pcall(function()
-			timeLbl.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
-		end)
-	end
-end
-
-local function ensureStabilizer(root)
-	if not root then return nil end
-	local bv = root:FindFirstChild("loihudSafeBV")
-	if not bv then
-		bv = Instance.new("BodyVelocity")
-		bv.Name = "loihudSafeBV"
-		bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-		bv.P = 1250
-		bv.Velocity = Vector3.zero
-		bv.Parent = root
-	else
-		bv.Velocity = Vector3.zero
-	end
-	return bv
-end
-
-local function stopAllMove()
-	isTweening = false
-	if activeTween then
-		pcall(function() activeTween:Cancel() end)
-		activeTween = nil
-	end
-	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if root then
-		pcall(function()
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-		end)
-		local bv = root:FindFirstChild("loihudSafeBV")
-		if bv then bv:Destroy() end
-	end
-end
-
-local function hopServer()
-	stopAllMove()
-	setStatus("Hopping Server...", Color3.fromRGB(240, 170, 60))
-	pcall(function()
-		local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
-		local raw = game:HttpGet(url)
-		local data = HttpService:JSONDecode(raw)
-		if data and data.data then
-			for _, srv in ipairs(data.data) do
-				if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
-					TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, LocalPlayer)
-					return
-				end
-			end
+local function showMiniUi()
+	local ok, err = pcall(function()
+		local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
+		if not pg then
+			warn("No PlayerGui")
+			return
 		end
-		TeleportService:Teleport(game.PlaceId, LocalPlayer)
-	end)
-end
 
--- Tao UI ngay tu dau de luon len man hinh
-local function buildMenu()
-	local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
-	if not pg then return end
-
-	pcall(function()
-		local old = pg:FindFirstChild("loihud_ChestUI")
+		local old = pg:FindFirstChild("loihud_MiniTest")
 		if old then old:Destroy() end
+
+		local sg = Instance.new("ScreenGui")
+		sg.Name = "loihud_MiniTest"
+		sg.ResetOnSpawn = false
+		sg.Parent = pg
+
+		local box = Instance.new("Frame")
+		box.Size = UDim2.new(0, 220, 0, 130)
+		box.Position = UDim2.new(0.05, 0, 0.2, 0)
+		box.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+		box.BorderSizePixel = 0
+		box.Parent = sg
+
+		local title = Instance.new("TextLabel")
+		title.Size = UDim2.new(1, -16, 0, 30)
+		title.Position = UDim2.new(0, 8, 0, 6)
+		title.BackgroundTransparency = 1
+		title.Text = "loihud TEST OK"
+		title.TextColor3 = Color3.fromRGB(110, 240, 170)
+		title.Font = Enum.Font.GothamBold
+		title.TextSize = 14
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.Parent = box
+
+		local info = Instance.new("TextLabel")
+		info.Size = UDim2.new(1, -16, 0, 75)
+		info.Position = UDim2.new(0, 8, 0, 40)
+		info.BackgroundTransparency = 1
+		info.TextWrapped = true
+		info.Text = "Player: " .. tostring(LocalPlayer.Name) .. "\nPlaceId: " .. tostring(game.PlaceId)
+		info.TextColor3 = Color3.fromRGB(255, 255, 255)
+		info.Font = Enum.Font.Gotham
+		info.TextSize = 12
+		info.TextXAlignment = Enum.TextXAlignment.Left
+		info.TextYAlignment = Enum.TextYAlignment.Top
+		info.Parent = box
 	end)
 
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "loihud_ChestUI"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 999
-	gui.Parent = pg
-
-	local miniBtn = Instance.new("TextButton")
-	miniBtn.Size = UDim2.new(0, 118, 0, 34)
-	miniBtn.Position = UDim2.new(0.03, 0, 0.16, 0)
-	miniBtn.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
-	miniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	miniBtn.Font = Enum.Font.GothamBold
-	miniBtn.TextSize = 13
-	miniBtn.Text = "loihud"
-	miniBtn.Active = true
-	miniBtn.Draggable = true
-	miniBtn.Parent = gui
-	Instance.new("UICorner", miniBtn).CornerRadius = UDim.new(0, 8)
-
-	local panel = Instance.new("Frame")
-	panel.Size = UDim2.new(0, 235, 0, 232)
-	panel.Position = UDim2.new(0.03, 0, 0.22, 0)
-	panel.BackgroundColor3 = Color3.fromRGB(18, 22, 32)
-	panel.BorderSizePixel = 0
-	panel.Active = true
-	panel.Draggable = true
-	panel.Parent = gui
-	Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
-
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -40, 0, 28)
-	title.Position = UDim2.new(0, 10, 0, 0)
-	title.BackgroundTransparency = 1
-	title.Text = "loihud - Full Server"
-	title.TextColor3 = Color3.fromRGB(255, 255, 255)
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 13
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Parent = panel
-
-	local closeBtn = Instance.new("TextButton")
-	closeBtn.Size = UDim2.new(0, 24, 0, 22)
-	closeBtn.Position = UDim2.new(1, -30, 0, 3)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(52, 60, 78)
-	closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	closeBtn.Font = Enum.Font.GothamBold
-	closeBtn.TextSize = 12
-	closeBtn.Text = "x"
-	closeBtn.Parent = panel
-	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
-
-	closeBtn.MouseButton1Click:Connect(function()
-		panel.Visible = false
-	end)
-	miniBtn.MouseButton1Click:Connect(function()
-		panel.Visible = not panel.Visible
-	end)
-
-	statusLbl = Instance.new("TextLabel")
-	statusLbl.Size = UDim2.new(1, -20, 0, 20)
-	statusLbl.Position = UDim2.new(0, 10, 0, 26)
-	statusLbl.BackgroundTransparency = 1
-	statusLbl.Text = "Status: Ready"
-	statusLbl.TextColor3 = Color3.fromRGB(120, 235, 180)
-	statusLbl.Font = Enum.Font.GothamSemibold
-	statusLbl.TextSize = 11
-	statusLbl.TextXAlignment = Enum.TextXAlignment.Left
-	statusLbl.Parent = panel
-
-	countLbl = Instance.new("TextLabel")
-	countLbl.Size = UDim2.new(1, -20, 0, 18)
-	countLbl.Position = UDim2.new(0, 10, 0, 44)
-	countLbl.BackgroundTransparency = 1
-	countLbl.Text = "Chest: 0"
-	countLbl.TextColor3 = Color3.fromRGB(255, 215, 100)
-	countLbl.Font = Enum.Font.GothamBold
-	countLbl.TextSize = 12
-	countLbl.TextXAlignment = Enum.TextXAlignment.Left
-	countLbl.Parent = panel
-
-	local holder = Instance.new("Frame")
-	holder.Size = UDim2.new(1, -20, 1, -72)
-	holder.Position = UDim2.new(0, 10, 0, 66)
-	holder.BackgroundTransparency = 1
-	holder.Parent = panel
-
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 6)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = holder
-
-	local function addToggle(key, label, order, onChange)
-		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, 0, 0, 28)
-		btn.LayoutOrder = order
-		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 12
-		btn.Parent = holder
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-
-		local function sync()
-			local on = Toggles[key]
-			btn.Text = label .. ": " .. (on and "ON" or "OFF")
-			btn.BackgroundColor3 = on and Color3.fromRGB(24, 155, 95) or Color3.fromRGB(165, 52, 52)
-		end
-
-		sync()
-		btn.MouseButton1Click:Connect(function()
-			Toggles[key] = not Toggles[key]
-			sync()
-			if onChange then onChange(Toggles[key]) end
-		end)
+	if not ok then
+		warn("loihud_MiniTest error: " .. tostring(err))
 	end
-
-	addToggle("AutoChest", "Auto Chest", 1, function(on)
-		if not on then stopAllMove() end
-	end)
-	addToggle("AutoHop", "Auto Hop", 2)
-	addToggle("Noclip", "Noclip", 3)
-
-	local timeRow = Instance.new("Frame")
-	timeRow.Size = UDim2.new(1, 0, 0, 28)
-	timeRow.LayoutOrder = 4
-	timeRow.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
-	timeRow.Parent = holder
-	Instance.new("UICorner", timeRow).CornerRadius = UDim.new(0, 6)
-
-	timeLbl = Instance.new("TextLabel")
-	timeLbl.Size = UDim2.new(1, -68, 1, 0)
-	timeLbl.Position = UDim2.new(0, 8, 0, 0)
-	timeLbl.BackgroundTransparency = 1
-	timeLbl.Text = "Time: 1.00s"
-	timeLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	timeLbl.Font = Enum.Font.GothamBold
-	timeLbl.TextSize = 11
-	timeLbl.TextXAlignment = Enum.TextXAlignment.Left
-	timeLbl.Parent = timeRow
-
-	local decBtn = Instance.new("TextButton")
-	decBtn.Size = UDim2.new(0, 26, 0, 22)
-	decBtn.Position = UDim2.new(1, -60, 0.5, -11)
-	decBtn.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
-	decBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	decBtn.Font = Enum.Font.GothamBold
-	decBtn.TextSize = 12
-	decBtn.Text = "-"
-	decBtn.Parent = timeRow
-	Instance.new("UICorner", decBtn).CornerRadius = UDim.new(0, 5)
-	decBtn.MouseButton1Click:Connect(function()
-		Config.StepTime = Config.StepTime - 0.10
-		updateTimeLbl()
-	end)
-
-	local incBtn = Instance.new("TextButton")
-	incBtn.Size = UDim2.new(0, 26, 0, 22)
-	incBtn.Position = UDim2.new(1, -30, 0.5, -11)
-	incBtn.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
-	incBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	incBtn.Font = Enum.Font.GothamBold
-	incBtn.TextSize = 12
-	incBtn.Text = "+"
-	incBtn.Parent = timeRow
-	Instance.new("UICorner", incBtn).CornerRadius = UDim.new(0, 5)
-	incBtn.MouseButton1Click:Connect(function()
-		Config.StepTime = Config.StepTime + 0.10
-		updateTimeLbl()
-	end)
-
-	local hopBtn = Instance.new("TextButton")
-	hopBtn.Size = UDim2.new(1, 0, 0, 28)
-	hopBtn.LayoutOrder = 5
-	hopBtn.BackgroundColor3 = Color3.fromRGB(180, 115, 30)
-	hopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	hopBtn.Font = Enum.Font.GothamBold
-	hopBtn.TextSize = 12
-	hopBtn.Text = "Hop Server Now"
-	hopBtn.Parent = holder
-	Instance.new("UICorner", hopBtn).CornerRadius = UDim.new(0, 6)
-	hopBtn.MouseButton1Click:Connect(hopServer)
-
-	updateTimeLbl()
 end
 
-pcall(buildMenu)
-
-RunService.Stepped:Connect(function()
-	local char = LocalPlayer.Character
-	if not char then return end
-	local root = char:FindFirstChild("HumanoidRootPart")
-
-	if Toggles.AutoChest then
-		if Toggles.Noclip then
-			for _, part in ipairs(char:GetDescendants()) do
-				if part:IsA("BasePart") then
-					part.CanCollide = false
-				end
-			end
-		end
-		if isTweening and root then
-			pcall(function()
-				root.
+showMiniUi()
