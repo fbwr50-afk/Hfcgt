@@ -1,4 +1,4 @@
--- Auto Chest Teleport - Blox Fruits (Full UI + Auto Team)
+-- Auto Chest Teleport V2 - Tránh kẹt 1 chỗ
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
@@ -7,10 +7,13 @@ local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
 getgenv().AutoChest = true
-local SelectedTeam = "Pirates" -- Đổi thành "Marines" nếu muốn chọn Hải Quân
-local TPDelay = 0.25 -- Thời gian nghỉ giữa mỗi lần dịch chuyển (tăng lên 0.4 - 0.6 nếu hay bị giật)
+local SelectedTeam = "Pirates"
+local TPDelay = 0.45 -- Tăng lên 0.45s để đỡ giật và có thời gian ăn rương
+local CooldownTime = 4 -- Giây: tạm bỏ qua 1 rương sau khi đã TP tới để không lặp lại 1 chỗ
 
--- 1. Tự động chọn phe khi mới vào game
+local visitedChests = {}
+
+-- 1. Tự chọn phe khi mới vào game
 task.spawn(function()
     while not player.Team do
         pcall(function()
@@ -36,7 +39,7 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = (gethui and gethui()) or CoreGui
 
 local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 150, 0, 40)
+ToggleBtn.Size = UDim2.new(0, 155, 0, 40)
 ToggleBtn.Position = UDim2.new(0.05, 0, 0.25, 0)
 ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
 ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -62,7 +65,7 @@ ToggleBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- 3. Tắt va chạm khi đang bật để tránh kẹt
+-- 3. Noclip chống kẹt
 RunService.Stepped:Connect(function()
     if getgenv().AutoChest then
         local char = player.Character
@@ -76,7 +79,27 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- 4. Tìm rương gần nhất
+local function isChestReady(chest)
+    if not chest or not chest.Parent then return false end
+    if chest:GetAttribute("IsDisabled") then return false end
+    local exp = visitedChests[chest]
+    if exp and os.clock() < exp then
+        return false
+    end
+    return true
+end
+
+local function getChestPosition(chest)
+    if chest:IsA("Model") then
+        return chest:GetPivot().Position
+    elseif chest:IsA("BasePart") then
+        return chest.Position
+    end
+    local part = chest:FindFirstChildWhichIsA("BasePart", true)
+    return part and part.Position
+end
+
+-- 4. Quét rương gần nhất (ưu tiên rương khác chỗ hiện tại nếu rương cũ vừa TP)
 local function getNearestChest()
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -86,23 +109,24 @@ local function getNearestChest()
     local minDist = math.huge
 
     for _, chest in ipairs(CollectionService:GetTagged("_ChestTagged")) do
-        if chest and chest.Parent and not chest:GetAttribute("IsDisabled") then
-            local pos = chest:GetPivot().Position
-            local dist = (root.Position - pos).Magnitude
-            if dist < minDist then
-                minDist = dist
-                nearest = chest
+        if isChestReady(chest) then
+            local pos = getChestPosition(chest)
+            if pos then
+                local dist = (root.Position - pos).Magnitude
+                if dist > 4 and dist < minDist then
+                    minDist = dist
+                    nearest = chest
+                end
             end
         end
     end
 
     if not nearest then
-        local chestFolder = workspace:FindFirstChild("ChestModels") or workspace
-        for _, obj in ipairs(chestFolder:GetDescendants()) do
-            if obj:IsA("BasePart") and (obj.Name == "Chest1" or obj.Name == "Chest2" or obj.Name == "Chest3") then
-                if obj:FindFirstChild("TouchInterest") then
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest") then
+                if obj:FindFirstChild("TouchInterest") and isChestReady(obj) then
                     local dist = (root.Position - obj.Position).Magnitude
-                    if dist < minDist then
+                    if dist > 4 and dist < minDist then
                         minDist = dist
                         nearest = obj
                     end
@@ -114,27 +138,29 @@ local function getNearestChest()
     return nearest
 end
 
--- 5. Dịch chuyển tới rương
-local function teleportTo(targetCFrame)
+-- 5. Dịch chuyển tới rương và đánh dấu tạm nghỉ
+local function teleportToChest(chest)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+    if not root or not chest then return end
 
-    -- Triệt tiêu quán tính rơi/trôi trước khi đổi vị trí
+    local pos = getChestPosition(chest)
+    if not pos then return end
+
+    visitedChests[chest] = os.clock() + CooldownTime
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
-    root.CFrame = targetCFrame + Vector3.new(0, 1.5, 0)
+    root.CFrame = CFrame.new(pos + Vector3.new(0, 1.5, 0))
 end
 
--- 6. Vòng lặp dịch chuyển chính
+-- 6. Vòng lặp chính
 task.spawn(function()
     while task.wait(TPDelay) do
         if getgenv().AutoChest then
             pcall(function()
                 local chest = getNearestChest()
                 if chest then
-                    local targetCFrame = chest:IsA("Model") and chest:GetPivot() or chest.CFrame
-                    teleportTo(targetCFrame)
+                    teleportToChest(chest)
                 end
             end)
         end
