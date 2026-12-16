@@ -1,5 +1,6 @@
--- Auto Chest Teleport V5 - Ép chuyển đảo dứt khoát + Nút Hop thủ công
+-- Auto Chest Tween V8 - Bay tốc độ 600 + Tự bay qua đảo khác khi hết rương (Sea 1, 2, 3)
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,55 +8,63 @@ local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
 getgenv().AutoChest = true
-local SelectedTeam = "Pirates"
-local TPDelay = 0.5
+local SelectedTeam = "Pirates" -- Đổi thành "Marines" nếu thích Hải Quân
+local TweenSpeed = 600 -- Tốc độ bay 600
 local CooldownTime = 8
-local EmptyScansBeforeHop = 3 -- Số lần quét không thấy rương mới trước khi chuyển đảo
-local HopHoldTime = 1.2 -- Giữ ở tọa độ đảo mới để map tải & bớt bị giật về
+local EmptyScansBeforeNextIsland = 3 -- Quét 3 nhịp không còn rương quanh đảo thì tự bay sang đảo khác
+local IslandLoadWait = 1.5 -- Chờ 1.5s khi tới đảo mới để map & rương kịp hiện
 
 local visitedChests = {}
 local islandIndex = 1
 local emptyScans = 0
-local lastHopClock = 0
+local activeTween = nil
 
-local SeaCheckpoints = {
+-- Danh sách tọa độ các đảo theo từng Sea (bay thẳng tới vùng trung tâm đảo)
+local SeaIslands = {
 	[2753915549] = { -- Sea 1
-		Vector3.new(-4850, 750, 4350),
-		Vector3.new(950, 140, 1400),
-		Vector3.new(1100, 200, 4500),
-		Vector3.new(-1600, 200, -3100),
-		Vector3.new(-4900, 720, -2600),
-		Vector3.new(5300, 90, 400),
+		Vector3.new(-4850, 750, 4350),   -- Pirate Starter / Marine / Jungle
+		Vector3.new(950, 140, 1400),     -- Pirate Village
+		Vector3.new(1100, 200, 4500),    -- Desert / Frozen Village
+		Vector3.new(-1600, 200, -3100),  -- Middle Town / Prison / Magma
+		Vector3.new(-4900, 720, -2600),  -- Skylands
+		Vector3.new(5300, 90, 400),      -- Fountain City
 	},
 	[4442272183] = { -- Sea 2
-		Vector3.new(-600, 100, 1000),
-		Vector3.new(-2400, 120, -2700),
-		Vector3.new(2500, 120, -700),
-		Vector3.new(-6500, 120, -1200),
-		Vector3.new(2900, 150, -3800),
-		Vector3.new(-5500, 150, 6000),
+		Vector3.new(-600, 120, 1000),    -- Kingdom of Rose
+		Vector3.new(-2400, 130, -2700),  -- Green Zone
+		Vector3.new(2500, 130, -700),    -- Hot and Cold
+		Vector3.new(-6500, 130, -1200),  -- Cursed Ship
+		Vector3.new(2900, 160, -3800),   -- Snow Mountain / Ice Castle
+		Vector3.new(-5500, 160, 6000),   -- Forgotten Island
 	},
 	[7449423635] = { -- Sea 3
-		Vector3.new(-5500, 100, -800),
-		Vector3.new(5500, 120, 400),
-		Vector3.new(2200, 120, -6800),
-		Vector3.new(-12100, 400, -10500),
-		Vector3.new(-9500, 150, 6000),
-		Vector3.new(-13500, 480, -7000),
+		Vector3.new(-5500, 120, -800),   -- Port Town
+		Vector3.new(5500, 140, 400),     -- Hydra Island
+		Vector3.new(2200, 140, -6800),   -- Great Tree
+		Vector3.new(-12100, 400, -10500),-- Floating Turtle / Mansion
+		Vector3.new(-9500, 160, 6000),   -- Haunted Castle
+		Vector3.new(-13500, 480, -7000), -- Tiki Outpost
 	},
 }
 
-local DefaultCheckpoints = {
+local DefaultIslands = {
 	Vector3.new(-4850, 750, 4350),
-	Vector3.new(-600, 100, 1000),
-	Vector3.new(-5500, 100, -800),
+	Vector3.new(-600, 120, 1000),
+	Vector3.new(-5500, 120, -800),
 }
 
-local function getCurrentCheckpoints()
-	return SeaCheckpoints[game.PlaceId] or DefaultCheckpoints
+local function getIslandList()
+	return SeaIslands[game.PlaceId] or DefaultIslands
 end
 
--- 1. Tự chọn phe
+local function cancelCurrentTween()
+	if activeTween and activeTween.PlaybackState == Enum.EasingPlaybackState.Playing then
+		activeTween:Cancel()
+	end
+	activeTween = nil
+end
+
+-- 1. Tự chọn phe khi mới vào game
 task.spawn(function()
 	while not player.Team do
 		pcall(function()
@@ -68,58 +77,45 @@ task.spawn(function()
 	end
 end)
 
--- 2. UI bật/tắt + nút chuyển đảo nhanh
+-- 2. Nút UI bật/tắt gọn nhẹ (kéo thả được)
 pcall(function()
-	if CoreGui:FindFirstChild("AutoChestTP_UI") then
-		CoreGui:FindFirstChild("AutoChestTP_UI"):Destroy()
+	if CoreGui:FindFirstChild("AutoChestTween_UI") then
+		CoreGui:FindFirstChild("AutoChestTween_UI"):Destroy()
 	end
 end)
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "AutoChestTP_UI"
+ScreenGui.Name = "AutoChestTween_UI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = (gethui and gethui()) or CoreGui
 
 local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 155, 0, 38)
+ToggleBtn.Size = UDim2.new(0, 165, 0, 40)
 ToggleBtn.Position = UDim2.new(0.05, 0, 0.25, 0)
-ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(30, 180, 90)
 ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ToggleBtn.Font = Enum.Font.GothamBold
-ToggleBtn.TextSize = 13
-ToggleBtn.Text = "Auto Chest TP: ON"
+ToggleBtn.TextSize = 14
+ToggleBtn.Text = "Auto Chest 600: ON"
 ToggleBtn.Active = true
 ToggleBtn.Draggable = true
 ToggleBtn.Parent = ScreenGui
 
 Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 8)
 
-local HopBtn = Instance.new("TextButton")
-HopBtn.Size = UDim2.new(0, 95, 0, 38)
-HopBtn.Position = UDim2.new(0.05, 162, 0.25, 0)
-HopBtn.BackgroundColor3 = Color3.fromRGB(230, 130, 20)
-HopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-HopBtn.Font = Enum.Font.GothamBold
-HopBtn.TextSize = 13
-HopBtn.Text = "Hop Island"
-HopBtn.Active = true
-HopBtn.Draggable = true
-HopBtn.Parent = ScreenGui
-
-Instance.new("UICorner", HopBtn).CornerRadius = UDim.new(0, 8)
-
 ToggleBtn.MouseButton1Click:Connect(function()
 	getgenv().AutoChest = not getgenv().AutoChest
 	if getgenv().AutoChest then
-		ToggleBtn.Text = "Auto Chest TP: ON"
-		ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
+		ToggleBtn.Text = "Auto Chest 600: ON"
+		ToggleBtn.BackgroundColor3 = Color3.fromRGB(30, 180, 90)
 	else
-		ToggleBtn.Text = "Auto Chest TP: OFF"
+		cancelCurrentTween()
+		ToggleBtn.Text = "Auto Chest 600: OFF"
 		ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
 	end
 end)
 
--- 3. Noclip
+-- 3. Noclip xuyên tường khi đang bay
 RunService.Stepped:Connect(function()
 	if getgenv().AutoChest then
 		local char = player.Character
@@ -191,53 +187,90 @@ local function getNearestChest()
 	return nearest
 end
 
-local function tpRootTo(pos)
+local function tweenToPos(targetPos, interruptOnChestFound)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root or not pos then return end
+	if not root or not targetPos then return end
 
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.AssemblyAngularVelocity = Vector3.zero
-	root.CFrame = CFrame.new(pos + Vector3.new(0, 2.5, 0))
+	cancelCurrentTween()
+
+	local bv = root:FindFirstChild("ChestTweenBV") or Instance.new("BodyVelocity")
+	bv.Name = "ChestTweenBV"
+	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+	bv.Velocity = Vector3.zero
+	bv.Parent = root
+
+	local goalCFrame = CFrame.new(targetPos + Vector3.new(0, 2, 0))
+	local distance = (root.Position - goalCFrame.Position).Magnitude
+	local duration = math.max(distance / TweenSpeed, 0.04)
+
+	local tween = TweenService:Create(
+		root,
+		TweenInfo.new(duration, Enum.EasingStyle.Linear),
+		{ CFrame = goalCFrame }
+	)
+	activeTween = tween
+	tween:Play()
+
+	while tween.PlaybackState == Enum.EasingPlaybackState.Playing do
+		if not getgenv().AutoChest then
+			tween:Cancel()
+			break
+		end
+		-- Nếu đang bay qua đảo khác mà dọc đường map tải ra rương mới thì dừng bay đảo để lụm ngay
+		if interruptOnChestFound and getNearestChest() then
+			tween:Cancel()
+			break
+		end
+		task.wait(0.08)
+	end
+
+	if activeTween == tween then
+		activeTween = nil
+	end
+	if bv and bv.Parent then
+		bv:Destroy()
+	end
 end
 
-local function hopToNextIsland()
-	local list = getCurrentCheckpoints()
+local function flyToNextIsland()
+	local list = getIslandList()
 	if islandIndex > #list then
 		islandIndex = 1
 	end
-	local targetPos = list[islandIndex]
+	local targetIsland = list[islandIndex]
 	islandIndex = islandIndex + 1
 	emptyScans = 0
-	lastHopClock = os.clock()
-	tpRootTo(targetPos)
-end
 
-HopBtn.MouseButton1Click:Connect(function()
-	pcall(hopToNextIsland)
-end)
+	-- Nâng độ cao lên Y=350 trước khi bay ngang qua biển để tránh nước biển làm chậm/chết
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root and root.Position.Y < 280 then
+		tweenToPos(Vector3.new(root.Position.X, 350, root.Position.Z), false)
+	end
+
+	tweenToPos(Vector3.new(targetIsland.X, math.max(targetIsland.Y, 300), targetIsland.Z), true)
+	task.wait(IslandLoadWait)
+end
 
 -- 4. Vòng lặp chính
 task.spawn(function()
-	while task.wait(TPDelay) do
+	while task.wait(0.15) do
 		if getgenv().AutoChest then
 			pcall(function()
-				if os.clock() - lastHopClock < HopHoldTime then
-					return
-				end
-
 				local chest = getNearestChest()
 				if chest then
 					local pos = getChestPosition(chest)
 					if pos then
 						emptyScans = 0
 						visitedChests[chest] = os.clock() + CooldownTime
-						tpRootTo(pos)
+						tweenToPos(pos, false)
+						task.wait(0.15)
 					end
 				else
 					emptyScans = emptyScans + 1
-					if emptyScans >= EmptyScansBeforeHop then
-						hopToNextIsland()
+					if emptyScans >= EmptyScansBeforeNextIsland then
+						flyToNextIsland()
 					end
 				end
 			end)
