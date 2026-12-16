@@ -1,0 +1,167 @@
+-- Auto Chest Blox Fruits (Full UI + Auto Team)
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+
+local player = Players.LocalPlayer
+getgenv().AutoChest = true
+local TweenSpeed = 250 -- Tốc độ bay an toàn (200 - 280)
+local SelectedTeam = "Pirates" -- Đổi thành "Marines" nếu thích Hải Quân
+
+-- 1. Tự động chọn phe (Team) khi mới vào game
+task.spawn(function()
+    while not player.Team do
+        pcall(function()
+            local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
+            if commF then
+                commF:InvokeServer("SetTeam", SelectedTeam)
+            end
+        end)
+        task.wait(1)
+    end
+end)
+
+-- 2. Tạo nút UI bật/tắt nổi trên màn hình (kéo thả được)
+pcall(function()
+    if CoreGui:FindFirstChild("AutoChestUI") then
+        CoreGui:FindFirstChild("AutoChestUI"):Destroy()
+    end
+end)
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AutoChestUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = (gethui and gethui()) or CoreGui
+
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.new(0, 140, 0, 40)
+ToggleBtn.Position = UDim2.new(0.05, 0, 0.25, 0)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(30, 180, 90)
+ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.TextSize = 14
+ToggleBtn.Text = "Auto Chest: ON"
+ToggleBtn.Active = true
+ToggleBtn.Draggable = true -- Cho phép kéo nút đi chỗ khác trên màn hình
+ToggleBtn.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = ToggleBtn
+
+ToggleBtn.MouseButton1Click:Connect(function()
+    getgenv().AutoChest = not getgenv().AutoChest
+    if getgenv().AutoChest then
+        ToggleBtn.Text = "Auto Chest: ON"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(30, 180, 90)
+    else
+        ToggleBtn.Text = "Auto Chest: OFF"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+    end
+end)
+
+-- 3. Noclip xuyên tường chống kẹt địa hình
+RunService.Stepped:Connect(function()
+    if getgenv().AutoChest then
+        local char = player.Character
+        if char then
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                end
+            end
+        end
+    end
+end)
+
+-- 4. Tìm rương gần nhất
+local function getNearestChest()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+
+    local nearest = nil
+    local minDist = math.huge
+
+    for _, chest in ipairs(CollectionService:GetTagged("_ChestTagged")) do
+        if chest and chest.Parent and not chest:GetAttribute("IsDisabled") then
+            local pos = chest:GetPivot().Position
+            local dist = (root.Position - pos).Magnitude
+            if dist < minDist then
+                minDist = dist
+                nearest = chest
+            end
+        end
+    end
+
+    if not nearest then
+        local chestFolder = workspace:FindFirstChild("ChestModels") or workspace
+        for _, obj in ipairs(chestFolder:GetDescendants()) do
+            if obj:IsA("BasePart") and (obj.Name == "Chest1" or obj.Name == "Chest2" or obj.Name == "Chest3") then
+                if obj:FindFirstChild("TouchInterest") then
+                    local dist = (root.Position - obj.Position).Magnitude
+                    if dist < minDist then
+                        minDist = dist
+                        nearest = obj
+                    end
+                end
+            end
+        end
+    end
+
+    return nearest
+end
+
+-- 5. Bay (Tween) tới rương
+local function tweenTo(targetCFrame)
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local bodyVelocity = root:FindFirstChild("ChestVelocity") or Instance.new("BodyVelocity")
+    bodyVelocity.Name = "ChestVelocity"
+    bodyVelocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+    bodyVelocity.Velocity = Vector3.zero
+    bodyVelocity.Parent = root
+
+    local distance = (root.Position - targetCFrame.Position).Magnitude
+    local duration = math.max(distance / TweenSpeed, 0.05)
+
+    local tween = TweenService:Create(
+        root,
+        TweenInfo.new(duration, Enum.EasingStyle.Linear),
+        { CFrame = targetCFrame }
+    )
+    tween:Play()
+
+    while tween.PlaybackState == Enum.EasingStyle.Playing do
+        if not getgenv().AutoChest then
+            tween:Cancel()
+            break
+        end
+        task.wait(0.1)
+    end
+
+    if bodyVelocity then
+        bodyVelocity:Destroy()
+    end
+end
+
+-- 6. Vòng lặp chính
+task.spawn(function()
+    while task.wait(0.2) do
+        if getgenv().AutoChest then
+            pcall(function()
+                local chest = getNearestChest()
+                if chest then
+                    local targetCFrame = chest:IsA("Model") and chest:GetPivot() or chest.CFrame
+                    tweenTo(targetCFrame)
+                    task.wait(0.2)
+                end
+            end)
+        end
+    end
+end)
