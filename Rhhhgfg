@@ -1,4 +1,4 @@
--- Kaitun Suite V1 - Full Tabs: Fram | Setting | Bloxfuit/raid | Nhiem vu | Setting fram
+-- loihud Kaitun Suite - Fram | Setting | Bloxfuit/raid | Nhiem vu | Setting fram
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -6,119 +6,111 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local VirtualUser = game:GetService("VirtualUser")
 local TeleportService = game:GetService("TeleportService")
-local CoreGui = game:GetService("CoreGui")
 
-local Client = Players.LocalPlayer
+local LocalPlayer = Players.LocalPlayer
 
--- Cấu hình chỉnh được trực tiếp từ tab Setting fram & Setting
 local Config = {
-	Team = "Pirates",        -- "Pirates" hoặc "Marines"
+	Team = "Pirates",
 	MaxLevel = 2600,
-	FlySpeed = 430,          -- Chỉnh trong Setting fram
-	HitDelay = 0.05,         -- Chỉnh trong Setting fram
-	HoverHeight = 11,        -- Chỉnh trong Setting fram
-	HitRange = 20,
-	RaidChip = "Flame",      -- Tên chip raid mặc định
+	FlySpeed = 450,
+	HitDelay = 0.05,
+	HoverHeight = 11,
+	HitRange = 22,
+	RaidChip = "Flame",
 }
 
--- Công tắc theo từng tab
-local Flags = {
-	-- Tab Fram
+local Toggles = {
 	AutoFarm = true,
 	FastHit = true,
 	AutoHaki = true,
 	Noclip = true,
-	-- Tab Setting
 	AntiAFK = true,
-	-- Tab Bloxfuit/raid
 	AutoRaid = false,
 	BuyChip = false,
 	AutoAwaken = false,
-	-- Tab Nhiem vu
 	AutoQuest = true,
 	SecretQuest = true,
 }
 
--- Bảng nhiệm vụ theo cấp (mở rộng thêm các mốc tiếp theo qua từng Sea)
-local QuestList = {
-	{ Min = 1,  Max = 9,  Code = "BanditQuest1", Num = 1, Mob = "Bandit",  NpcPos = Vector3.new(1059, 17, 1544) },
-	{ Min = 10, Max = 14, Code = "JungleQuest",  Num = 1, Mob = "Monkey",  NpcPos = Vector3.new(-1598, 37, 153) },
-	{ Min = 15, Max = 29, Code = "JungleQuest",  Num = 2, Mob = "Gorilla", NpcPos = Vector3.new(-1598, 37, 153) },
+local QuestCatalog = {
+	{ Min = 1,  Max = 9,  Quest = "BanditQuest1", Level = 1, Mob = "Bandit",  NpcPos = Vector3.new(1059, 17, 1544) },
+	{ Min = 10, Max = 14, Quest = "JungleQuest",  Level = 1, Mob = "Monkey",  NpcPos = Vector3.new(-1598, 37, 153) },
+	{ Min = 15, Max = 29, Quest = "JungleQuest",  Level = 2, Mob = "Gorilla", NpcPos = Vector3.new(-1598, 37, 153) },
 }
 
 local activeTween = nil
-local lastHakiAt = 0
-local lastQuestAt = 0
-local lastChipAt = 0
-local lastAwakenAt = 0
-local secretDone = {}
-local statusLabel = nil
-local speedValLabel = nil
-local delayValLabel = nil
-local heightValLabel = nil
+local lastHakiTime = 0
+local lastQuestTime = 0
+local lastChipTime = 0
+local lastAwakenTime = 0
+local doneSecrets = {}
 
-local function setStatus(txt, col)
-	if statusLabel then
+local statusLbl = nil
+local speedLbl = nil
+local delayLbl = nil
+local heightLbl = nil
+
+local function setStatus(text, color)
+	if statusLbl then
 		pcall(function()
-			statusLabel.Text = "Status: " .. txt
-			if col then
-				statusLabel.TextColor3 = col
+			statusLbl.Text = "Status: " .. text
+			if color then
+				statusLbl.TextColor3 = color
 			end
 		end)
 	end
 end
 
-local function refreshFarmParamLabels()
-	if speedValLabel then speedValLabel.Text = "Fly Speed: " .. tostring(Config.FlySpeed) end
-	if delayValLabel then delayValLabel.Text = "Hit Delay: " .. string.format("%.2f", Config.HitDelay) .. "s" end
-	if heightValLabel then heightValLabel.Text = "Hover Height: " .. tostring(Config.HoverHeight) end
+local function updateParamLabels()
+	if speedLbl then speedLbl.Text = "Fly Speed: " .. tostring(Config.FlySpeed) end
+	if delayLbl then delayLbl.Text = "Hit Delay: " .. string.format("%.2f", Config.HitDelay) .. "s" end
+	if heightLbl then heightLbl.Text = "Hover Height: " .. tostring(Config.HoverHeight) end
 end
 
-local function stopFlight()
+local function cancelMove()
 	if activeTween then
 		pcall(function() activeTween:Cancel() end)
 		activeTween = nil
 	end
-	local char = Client.Character
+	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local bv = root and root:FindFirstChild("SuiteFlightBV")
+	local bv = root and root:FindFirstChild("loihudBodyVelocity")
 	if bv then bv:Destroy() end
 end
 
-local function getComm()
-	local r = ReplicatedStorage:FindFirstChild("Remotes")
-	return r and r:FindFirstChild("CommF_")
+local function getCommF()
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	return remotes and remotes:FindFirstChild("CommF_")
 end
 
-local function getLevel()
-	local ls = Client:FindFirstChild("leaderstats")
-	local lv = ls and (ls:FindFirstChild("Level") or ls:FindFirstChild("Lvl"))
+local function getCurrentLevel()
+	local stats = LocalPlayer:FindFirstChild("leaderstats")
+	local lv = stats and (stats:FindFirstChild("Level") or stats:FindFirstChild("Lvl"))
 	return (lv and tonumber(lv.Value)) or 1
 end
 
-local function hasTool(name)
-	local bp = Client:FindFirstChild("Backpack")
-	local char = Client.Character
+local function ownsTool(name)
+	local bp = LocalPlayer:FindFirstChild("Backpack")
+	local char = LocalPlayer.Character
 	return (bp and bp:FindFirstChild(name) ~= nil) or (char and char:FindFirstChild(name) ~= nil)
 end
 
-local function isQuestActive()
-	local pg = Client:FindFirstChild("PlayerGui")
+local function hasQuestGui()
+	local pg = LocalPlayer:FindFirstChild("PlayerGui")
 	local main = pg and pg:FindFirstChild("Main")
 	local q = main and main:FindFirstChild("Quest")
 	return q and q.Visible == true
 end
 
-local function isInRaid()
-	local pg = Client:FindFirstChild("PlayerGui")
+local function isRaidActive()
+	local pg = LocalPlayer:FindFirstChild("PlayerGui")
 	local main = pg and pg:FindFirstChild("Main")
 	local timer = main and main:FindFirstChild("Timer")
 	return timer and timer.Visible == true
 end
 
--- Anti AFK
-Client.Idled:Connect(function()
-	if Flags.AntiAFK then
+LocalPlayer.Idled:Connect(function()
+	if Toggles.AntiAFK then
 		pcall(function()
 			VirtualUser:CaptureController()
 			VirtualUser:ClickButton2(Vector2.new())
@@ -126,171 +118,171 @@ Client.Idled:Connect(function()
 	end
 end)
 
--- Noclip
 RunService.Stepped:Connect(function()
-	if Flags.Noclip and (Flags.AutoFarm or Flags.AutoRaid) and Client.Character then
-		for _, p in ipairs(Client.Character:GetDescendants()) do
-			if p:IsA("BasePart") then
-				p.CanCollide = false
+	if Toggles.Noclip and (Toggles.AutoFarm or Toggles.AutoRaid) and LocalPlayer.Character then
+		for _, obj in ipairs(LocalPlayer.Character:GetDescendants()) do
+			if obj:IsA("BasePart") then
+				obj.CanCollide = false
 			end
 		end
 	end
 end)
 
--- Xây dựng UI Menu theo từng tab yêu cầu
-local function buildSuiteMenu()
-	local parent = (gethui and gethui()) or CoreGui
+local function createMenu()
+	local pg = LocalPlayer:WaitForChild("PlayerGui", 10)
+	if not pg then return end
+
 	pcall(function()
-		local old = parent:FindFirstChild("KaitunSuite_UI")
+		local old = pg:FindFirstChild("loihud_UI")
 		if old then old:Destroy() end
 	end)
 
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "KaitunSuite_UI"
-	gui.ResetOnSpawn = false
-	gui.Parent = parent
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "loihud_UI"
+	screenGui.ResetOnSpawn = false
+	screenGui.DisplayOrder = 999
+	screenGui.Parent = pg
 
-	local miniBtn = Instance.new("TextButton")
-	miniBtn.Size = UDim2.new(0, 125, 0, 34)
-	miniBtn.Position = UDim2.new(0.03, 0, 0.18, 0)
-	miniBtn.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
-	miniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	miniBtn.Font = Enum.Font.GothamBold
-	miniBtn.TextSize = 13
-	miniBtn.Text = "Kaitun Suite"
-	miniBtn.Active = true
-	miniBtn.Draggable = true
-	miniBtn.Parent = gui
-	Instance.new("UICorner", miniBtn).CornerRadius = UDim.new(0, 8)
+	local openBtn = Instance.new("TextButton")
+	openBtn.Size = UDim2.new(0, 126, 0, 34)
+	openBtn.Position = UDim2.new(0.03, 0, 0.16, 0)
+	openBtn.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
+	openBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	openBtn.Font = Enum.Font.GothamBold
+	openBtn.TextSize = 13
+	openBtn.Text = "loihud"
+	openBtn.Active = true
+	openBtn.Draggable = true
+	openBtn.Parent = screenGui
+	Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 8)
 
-	local mainPanel = Instance.new("Frame")
-	mainPanel.Size = UDim2.new(0, 290, 0, 315)
-	mainPanel.Position = UDim2.new(0.03, 0, 0.24, 0)
-	mainPanel.BackgroundColor3 = Color3.fromRGB(17, 21, 31)
-	mainPanel.BorderSizePixel = 0
-	mainPanel.Active = true
-	mainPanel.Draggable = true
-	mainPanel.Parent = gui
-	Instance.new("UICorner", mainPanel).CornerRadius = UDim.new(0, 10)
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Size = UDim2.new(0, 292, 0, 308)
+	mainFrame.Position = UDim2.new(0.03, 0, 0.22, 0)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(18, 22, 32)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Active = true
+	mainFrame.Draggable = true
+	mainFrame.Parent = screenGui
+	Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
 
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -40, 0, 30)
-	title.Position = UDim2.new(0, 10, 0, 0)
-	title.BackgroundTransparency = 1
-	title.Text = "KAITUN SUITE"
-	title.TextColor3 = Color3.fromRGB(255, 255, 255)
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 14
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Parent = mainPanel
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Size = UDim2.new(1, -40, 0, 28)
+	titleLbl.Position = UDim2.new(0, 10, 0, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Text = "loihud"
+	titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	titleLbl.Font = Enum.Font.GothamBold
+	titleLbl.TextSize = 14
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.Parent = mainFrame
 
 	local closeBtn = Instance.new("TextButton")
-	closeBtn.Size = UDim2.new(0, 26, 0, 24)
-	closeBtn.Position = UDim2.new(1, -32, 0, 3)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(50, 58, 76)
+	closeBtn.Size = UDim2.new(0, 24, 0, 24)
+	closeBtn.Position = UDim2.new(1, -30, 0, 3)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(52, 60, 78)
 	closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	closeBtn.Font = Enum.Font.GothamBold
 	closeBtn.TextSize = 12
 	closeBtn.Text = "x"
-	closeBtn.Parent = mainPanel
+	closeBtn.Parent = mainFrame
 	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
 
 	closeBtn.MouseButton1Click:Connect(function()
-		mainPanel.Visible = false
+		mainFrame.Visible = false
 	end)
-	miniBtn.MouseButton1Click:Connect(function()
-		mainPanel.Visible = not mainPanel.Visible
+	openBtn.MouseButton1Click:Connect(function()
+		mainFrame.Visible = not mainFrame.Visible
 	end)
 
-	statusLabel = Instance.new("TextLabel")
-	statusLabel.Size = UDim2.new(1, -20, 0, 22)
-	statusLabel.Position = UDim2.new(0, 10, 0, 30)
-	statusLabel.BackgroundTransparency = 1
-	statusLabel.Text = "Status: Ready"
-	statusLabel.TextColor3 = Color3.fromRGB(115, 235, 175)
-	statusLabel.Font = Enum.Font.GothamSemibold
-	statusLabel.TextSize = 12
-	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-	statusLabel.Parent = mainPanel
+	statusLbl = Instance.new("TextLabel")
+	statusLbl.Size = UDim2.new(1, -20, 0, 20)
+	statusLbl.Position = UDim2.new(0, 10, 0, 26)
+	statusLbl.BackgroundTransparency = 1
+	statusLbl.Text = "Status: Ready"
+	statusLbl.TextColor3 = Color3.fromRGB(120, 235, 180)
+	statusLbl.Font = Enum.Font.GothamSemibold
+	statusLbl.TextSize = 12
+	statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+	statusLbl.Parent = mainFrame
 
-	-- Thanh tab ngang: Fram | Setting | Bloxfuit/raid | Nhiem vu | Setting fram
-	local tabBar = Instance.new("ScrollingFrame")
-	tabBar.Size = UDim2.new(1, -16, 0, 32)
-	tabBar.Position = UDim2.new(0, 8, 0, 54)
-	tabBar.BackgroundTransparency = 1
-	tabBar.ScrollBarThickness = 2
-	tabBar.CanvasSize = UDim2.new(0, 430, 0, 32)
-	tabBar.Parent = mainPanel
+	local tabScroll = Instance.new("ScrollingFrame")
+	tabScroll.Size = UDim2.new(1, -16, 0, 32)
+	tabScroll.Position = UDim2.new(0, 8, 0, 48)
+	tabScroll.BackgroundTransparency = 1
+	tabScroll.ScrollBarThickness = 2
+	tabScroll.CanvasSize = UDim2.new(0, 445, 0, 32)
+	tabScroll.Parent = mainFrame
 
 	local tabLayout = Instance.new("UIListLayout")
 	tabLayout.FillDirection = Enum.FillDirection.Horizontal
 	tabLayout.Padding = UDim.new(0, 5)
-	tabLayout.Parent = tabBar
+	tabLayout.Parent = tabScroll
 
-	local contentHolder = Instance.new("Frame")
-	contentHolder.Size = UDim2.new(1, -16, 1, -96)
-	contentHolder.Position = UDim2.new(0, 8, 0, 90)
-	contentHolder.BackgroundTransparency = 1
-	contentHolder.Parent = mainPanel
+	local pageHolder = Instance.new("Frame")
+	pageHolder.Size = UDim2.new(1, -16, 1, -90)
+	pageHolder.Position = UDim2.new(0, 8, 0, 84)
+	pageHolder.BackgroundTransparency = 1
+	pageHolder.Parent = mainFrame
 
-	local tabNames = { "Fram", "Setting", "Bloxfuit/raid", "Nhiem vu", "Setting fram" }
+	local tabs = { "Fram", "Setting", "Bloxfuit/raid", "Nhiem vu", "Setting fram" }
 	local pages = {}
-	local tabButtons = {}
+	local tabBtns = {}
 
-	local function selectTab(name)
-		for _, pName in ipairs(tabNames) do
-			if pages[pName] then pages[pName].Visible = (pName == name) end
-			if tabButtons[pName] then
-				tabButtons[pName].BackgroundColor3 = (pName == name) and Color3.fromRGB(0, 145, 220) or Color3.fromRGB(36, 44, 62)
+	local function openTab(name)
+		for _, tName in ipairs(tabs) do
+			if pages[tName] then pages[tName].Visible = (tName == name) end
+			if tabBtns[tName] then
+				tabBtns[tName].BackgroundColor3 = (tName == name) and Color3.fromRGB(0, 145, 220) or Color3.fromRGB(36, 44, 62)
 			end
 		end
 	end
 
-	local function makePage(name)
-		local p = Instance.new("ScrollingFrame")
-		p.Name = name
-		p.Size = UDim2.new(1, 0, 1, 0)
-		p.BackgroundTransparency = 1
-		p.ScrollBarThickness = 3
-		p.CanvasSize = UDim2.new(0, 0, 0, 260)
-		p.Visible = false
-		p.Parent = contentHolder
+	local function createPage(name)
+		local sf = Instance.new("ScrollingFrame")
+		sf.Name = name
+		sf.Size = UDim2.new(1, 0, 1, 0)
+		sf.BackgroundTransparency = 1
+		sf.ScrollBarThickness = 3
+		sf.CanvasSize = UDim2.new(0, 0, 0, 240)
+		sf.Visible = false
+		sf.Parent = pageHolder
 
-		local l = Instance.new("UIListLayout")
-		l.Padding = UDim.new(0, 6)
-		l.SortOrder = Enum.SortOrder.LayoutOrder
-		l.Parent = p
-		return p
+		local list = Instance.new("UIListLayout")
+		list.Padding = UDim.new(0, 6)
+		list.SortOrder = Enum.SortOrder.LayoutOrder
+		list.Parent = sf
+		return sf
 	end
 
-	local function addToggle(page, flagKey, labelText, orderNum, onChange)
+	local function createToggle(page, key, label, order, onToggle)
 		local btn = Instance.new("TextButton")
 		btn.Size = UDim2.new(1, -6, 0, 30)
-		btn.LayoutOrder = orderNum
+		btn.LayoutOrder = order
 		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 		btn.Font = Enum.Font.GothamBold
 		btn.TextSize = 12
 		btn.Parent = page
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
-		local function sync()
-			local on = Flags[flagKey]
-			btn.Text = labelText .. ": " .. (on and "ON" or "OFF")
-			btn.BackgroundColor3 = on and Color3.fromRGB(24, 155, 95) or Color3.fromRGB(165, 52, 52)
+		local function paint()
+			local active = Toggles[key]
+			btn.Text = label .. ": " .. (active and "ON" or "OFF")
+			btn.BackgroundColor3 = active and Color3.fromRGB(24, 155, 95) or Color3.fromRGB(165, 52, 52)
 		end
 
-		sync()
+		paint()
 		btn.MouseButton1Click:Connect(function()
-			Flags[flagKey] = not Flags[flagKey]
-			sync()
-			if onChange then onChange(Flags[flagKey]) end
+			Toggles[key] = not Toggles[key]
+			paint()
+			if onToggle then onToggle(Toggles[key]) end
 		end)
 	end
 
-	local function addStepper(page, titleText, orderNum, onMinus, onPlus, refSetter)
+	local function createStepper(page, initialText, order, onDec, onInc, bindLabel)
 		local row = Instance.new("Frame")
 		row.Size = UDim2.new(1, -6, 0, 32)
-		row.LayoutOrder = orderNum
+		row.LayoutOrder = order
 		row.BackgroundColor3 = Color3.fromRGB(28, 34, 48)
 		row.Parent = page
 		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
@@ -299,20 +291,447 @@ local function buildSuiteMenu()
 		lbl.Size = UDim2.new(1, -76, 1, 0)
 		lbl.Position = UDim2.new(0, 8, 0, 0)
 		lbl.BackgroundTransparency = 1
-		lbl.Text = titleText
+		lbl.Text = initialText
 		lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 		lbl.Font = Enum.Font.GothamBold
 		lbl.TextSize = 12
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.Parent = row
-		if refSetter then refSetter(lbl) end
+		if bindLabel then bindLabel(lbl) end
 
-		local minus = Instance.new("TextButton")
-		minus.Size = UDim2.new(0, 30, 0, 24)
-		minus.Position = UDim2.new(1, -68, 0.5, -12)
-		minus.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
-		minus.TextColor3 = Color3.fromRGB(255, 255, 255)
-		minus.Font = Enum.Font.GothamBold
+		local decBtn = Instance.new("TextButton")
+		decBtn.Size = UDim2.new(0, 30, 0, 24)
+		decBtn.Position = UDim2.new(1, -68, 0.5, -12)
+		decBtn.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
+		decBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		decBtn.Font = Enum.Font.GothamBold
+		decBtn.TextSize = 13
+		decBtn.Text = "-"
+		decBtn.Parent = row
+		Instance.new("UICorner", decBtn).CornerRadius = UDim.new(0, 5)
+
+		local incBtn = Instance.new("TextButton")
+		incBtn.Size = UDim2.new(0, 30, 0, 24)
+		incBtn.Position = UDim2.new(1, -34, 0.5, -12)
+		incBtn.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
+		incBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		incBtn.Font = Enum.Font.GothamBold
+		incBtn.TextSize = 13
+		incBtn.Text = "+"
+		incBtn.Parent = row
+		Instance.new("UICorner", incBtn).CornerRadius = UDim.new(0, 5)
+
+		decBtn.MouseButton1Click:Connect(onDec)
+		incBtn.MouseButton1Click:Connect(onInc)
+	end
+
+	for _, tName in ipairs(tabs) do
+		local tBtn = Instance.new("TextButton")
+		tBtn.Size = UDim2.new(0, 84, 0, 26)
+		tBtn.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
+		tBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		tBtn.Font = Enum.Font.GothamBold
+		tBtn.TextSize = 11
+		tBtn.Text = tName
+		tBtn.Parent = tabScroll
+		Instance.new("UICorner", tBtn).CornerRadius = UDim.new(0, 6)
+
+		tabBtns[tName] = tBtn
+		pages[tName] = createPage(tName)
+
+		tBtn.MouseButton1Click:Connect(function()
+			openTab(tName)
+		end)
+	end
+
+	-- Tab Fram
+	createToggle(pages["Fram"], "AutoFarm", "Auto Farm", 1, function(on)
+		if not on then cancelMove() end
+	end)
+	createToggle(pages["Fram"], "FastHit", "Fast Hit", 2)
+	createToggle(pages["Fram"], "AutoHaki", "Auto Haki", 3)
+	createToggle(pages["Fram"], "Noclip", "Noclip", 4)
+
+	-- Tab Setting
+	createToggle(pages["Setting"], "AntiAFK", "Anti AFK", 1)
+
+	local teamToggle = Instance.new("TextButton")
+	teamToggle.Size = UDim2.new(1, -6, 0, 30)
+	teamToggle.LayoutOrder = 2
+	teamToggle.BackgroundColor3 = Color3.fromRGB(50, 95, 185)
+	teamToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	teamToggle.Font = Enum.Font.GothamBold
+	teamToggle.TextSize = 12
+	teamToggle.Text = "Team: " .. Config.Team
+	teamToggle.Parent = pages["Setting"]
+	Instance.new("UICorner", teamToggle).CornerRadius = UDim.new(0, 6)
+	teamToggle.MouseButton1Click:Connect(function()
+		Config.Team = (Config.Team == "Pirates") and "Marines" or "Pirates"
+		teamToggle.Text = "Team: " .. Config.Team
+		pcall(function()
+			local comm = getCommF()
+			if comm then comm:InvokeServer("SetTeam", Config.Team) end
+		end)
+	end)
+
+	local hopServerBtn = Instance.new("TextButton")
+	hopServerBtn.Size = UDim2.new(1, -6, 0, 30)
+	hopServerBtn.LayoutOrder = 3
+	hopServerBtn.BackgroundColor3 = Color3.fromRGB(160, 105, 35)
+	hopServerBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	hopServerBtn.Font = Enum.Font.GothamBold
+	hopServerBtn.TextSize = 12
+	hopServerBtn.Text = "Hop Server"
+	hopServerBtn.Parent = pages["Setting"]
+	Instance.new("UICorner", hopServerBtn).CornerRadius = UDim.new(0, 6)
+	hopServerBtn.MouseButton1Click:Connect(function()
+		pcall(function()
+			TeleportService:Teleport(game.PlaceId, LocalPlayer)
+		end)
+	end)
+
+	-- Tab Bloxfuit/raid
+	createToggle(pages["Bloxfuit/raid"], "AutoRaid", "Auto Raid", 1, function(on)
+		if not on then cancelMove() end
+	end)
+	createToggle(pages["Bloxfuit/raid"], "BuyChip", "Auto Buy Chip", 2)
+	createToggle(pages["Bloxfuit/raid"], "AutoAwaken", "Auto Awaken", 3)
+
+	-- Tab Nhiem vu
+	createToggle(pages["Nhiem vu"], "AutoQuest", "Auto Quest", 1)
+	createToggle(pages["Nhiem vu"], "SecretQuest", "Secret Quest", 2)
+
+	-- Tab Setting fram
+	createStepper(pages["Setting fram"], "Fly Speed: " .. Config.FlySpeed, 1,
+		function()
+			Config.FlySpeed = math.max(150, Config.FlySpeed - 50)
+			updateParamLabels()
+		end,
+		function()
+			Config.FlySpeed = math.min(900, Config.FlySpeed + 50)
+			updateParamLabels()
+		end,
+		function(l) speedLbl = l end
+	)
+
+	createStepper(pages["Setting fram"], "Hit Delay: 0.05s", 2,
+		function()
+			Config.HitDelay = math.max(0.02, Config.HitDelay - 0.01)
+			updateParamLabels()
+		end,
+		function()
+			Config.HitDelay = math.min(0.30, Config.HitDelay + 0.01)
+			updateParamLabels()
+		end,
+		function(l) delayLbl = l end
+	)
+
+	createStepper(pages["Setting fram"], "Hover Height: " .. Config.HoverHeight, 3,
+		function()
+			Config.HoverHeight = math.max(4, Config.HoverHeight - 1)
+			updateParamLabels()
+		end,
+		function()
+			Config.HoverHeight = math.min(25, Config.HoverHeight + 1)
+			updateParamLabels()
+		end,
+		function(l) heightLbl = l end
+	)
+
+	updateParamLabels()
+	openTab("Fram")
+end
+
+pcall(createMenu)
+
+local function ensureTeam()
+	if LocalPlayer.Team then return true end
+	setStatus("Choosing Team...", Color3.fromRGB(235, 175, 60))
+	pcall(function()
+		local comm = getCommF()
+		if comm then comm:InvokeServer("SetTeam", Config.Team) end
+	end)
+	task.wait(1)
+	return LocalPlayer.Team ~= nil
+end
+
+local function ensureBuso()
+	if not Toggles.AutoHaki then return end
+	local char = LocalPlayer.Character
+	if not char or char:FindFirstChild("HasBuso") then return end
+	if os.clock() - lastHakiTime < 3 then return end
+	lastHakiTime = os.clock()
+	pcall(function()
+		local comm = getCommF()
+		if comm then comm:InvokeServer("Buso") end
+	end)
+end
+
+local function equipWeapon()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local bp = LocalPlayer:FindFirstChild("Backpack")
+	if not char or not hum or hum.Health <= 0 or not bp then return end
+	if char:FindFirstChildOfClass("Tool") then return end
+	for _, tool in ipairs(bp:GetChildren()) do
+		if tool:IsA("Tool") then
+			pcall(function() hum:EquipTool(tool) end)
+			break
+		end
+	end
+end
+
+local function tweenTo(targetPos)
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 then return false end
+
+	cancelMove()
+
+	local bv = Instance.new("BodyVelocity")
+	bv.Name = "loihudBodyVelocity"
+	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+	bv.Velocity = Vector3.zero
+	bv.Parent = root
+
+	local goal = CFrame.new(targetPos)
+	local dist = (root.Position - goal.Position).Magnitude
+	local duration = math.clamp(dist / Config.FlySpeed, 0.04, 10)
+
+	local tw = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = goal })
+	activeTween = tw
+	tw:Play()
+
+	local tStart = os.clock()
+	while tw.PlaybackState == Enum.EasingPlaybackState.Playing do
+		if (not Toggles.AutoFarm and not Toggles.AutoRaid) or (os.clock() - tStart) > (duration + 1.5) then
+			break
+		end
+		task.wait(0.05)
+	end
+
+	cancelMove()
+	return true
+end
+
+local function getEnemy(nameFilter)
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local enemies = workspace:FindFirstChild("Enemies")
+	if not root or not enemies then return nil, math.huge end
+
+	local best, bestDist = nil, math.huge
+	for _, mob in ipairs(enemies:GetChildren()) do
+		if not nameFilter or string.find(string.lower(mob.Name), string.lower(nameFilter), 1, true) then
+			local mRoot = mob:FindFirstChild("HumanoidRootPart")
+			local mHum = mob:FindFirstChildOfClass("Humanoid")
+			if mRoot and mHum and mHum.Health > 0 then
+				local d = (root.Position - mRoot.Position).Magnitude
+				if d < bestDist then
+					bestDist = d
+					best = mob
+				end
+			end
+		end
+	end
+	return best, bestDist
+end
+
+local function triggerHit()
+	local char = LocalPlayer.Character
+	if not char then return end
+	local tool = char:FindFirstChildOfClass("Tool")
+	if tool then
+		pcall(function() tool:Activate() end)
+	end
+	pcall(function()
+		local cam = workspace.CurrentCamera
+		local x = cam and (cam.ViewportSize.X * 0.5) or 500
+		local y = cam and (cam.ViewportSize.Y * 0.5) or 300
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+	end)
+end
+
+local SecretQuests = {
+	{
+		Name = "SaberQuest",
+		CanRun = function(lv)
+			return lv >= 200 and not ownsTool("Saber") and not doneSecrets["SaberQuest"]
+		end,
+		Run = function(root)
+			setStatus("Secret: Saber", Color3.fromRGB(205, 130, 255))
+			local boss, dist = getEnemy("Saber Expert")
+			if boss then
+				local bRoot = boss:FindFirstChild("HumanoidRootPart")
+				if bRoot then
+					local spot = bRoot.Position + Vector3.new(0, Config.HoverHeight, 0)
+					if dist > Config.HitRange then
+						tweenTo(spot)
+					else
+						root.CFrame = CFrame.new(spot, bRoot.Position)
+					end
+				end
+			else
+				tweenTo(Vector3.new(-1420, 30, 8))
+			end
+			if ownsTool("Saber") then doneSecrets["SaberQuest"] = true end
+		end
+	}
+}
+
+task.spawn(function()
+	while true do
+		if Toggles.FastHit and (Toggles.AutoFarm or Toggles.AutoRaid) then
+			local char = LocalPlayer.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local mob, dist = getEnemy(nil)
+			if char and root and hum and hum.Health > 0 and mob and dist <= (Config.HitRange + 8) then
+				equipWeapon()
+				ensureBuso()
+				triggerHit()
+				task.wait(Config.HitDelay)
+			else
+				task.wait(0.12)
+			end
+		else
+			task.wait(0.2)
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		if Toggles.BuyChip and (os.clock() - lastChipTime > 4) then
+			lastChipTime = os.clock()
+			pcall(function()
+				local comm = getCommF()
+				if comm then comm:InvokeServer("RaidsNpc", "Select", Config.RaidChip) end
+			end)
+		end
+
+		if Toggles.AutoAwaken and (os.clock() - lastAwakenTime > 4) then
+			lastAwakenTime = os.clock()
+			pcall(function()
+				local comm = getCommF()
+				if comm then comm:InvokeServer("Awakener", "Awaken") end
+			end)
+		end
+
+		if Toggles.AutoRaid and isRaidActive() then
+			pcall(function()
+				local char = LocalPlayer.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				if root then
+					local mob, dist = getEnemy(nil)
+					if mob then
+						local mRoot = mob:FindFirstChild("HumanoidRootPart")
+						if mRoot then
+							setStatus("Raid: " .. mob.Name, Color3.fromRGB(255, 130, 80))
+							local spot = mRoot.Position + Vector3.new(0, Config.HoverHeight, 0)
+							if dist > Config.HitRange then
+								tweenTo(spot)
+							else
+								root.CFrame = CFrame.new(spot, mRoot.Position)
+							end
+						end
+					else
+						setStatus("Raid: Scanning...", Color3.fromRGB(160, 140, 255))
+					end
+				end
+			end)
+		end
+
+		task.wait(0.15)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		if Toggles.AutoFarm and not (Toggles.AutoRaid and isRaidActive()) then
+			local ok, err = pcall(function()
+				if not ensureTeam() then return end
+
+				local char = LocalPlayer.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if not root or not hum or hum.Health <= 0 then
+					setStatus("Respawning...", Color3.fromRGB(235, 165, 60))
+					task.wait(0.5)
+					return
+				end
+
+				local lv = getCurrentLevel()
+				if lv >= Config.MaxLevel then
+					setStatus("MAX LVL (" .. lv .. ")", Color3.fromRGB(90, 235, 180))
+					task.wait(1)
+					return
+				end
+
+				if Toggles.SecretQuest then
+					for _, sq in ipairs(SecretQuests) do
+						if sq.CanRun(lv) then
+							sq.Run(root)
+							return
+						end
+					end
+				end
+
+				local questItem = nil
+				for _, q in ipairs(QuestCatalog) do
+					if lv >= q.Min and lv <= q.Max then
+						questItem = q
+						break
+					end
+				end
+
+				if Toggles.AutoQuest and questItem and not hasQuestGui() and (os.clock() - lastQuestTime > 2) then
+					if (root.Position - questItem.NpcPos).Magnitude > 12 then
+						setStatus("Quest -> " .. questItem.Quest, Color3.fromRGB(185, 145, 255))
+						tweenTo(questItem.NpcPos + Vector3.new(0, 4, 0))
+					else
+						setStatus("StartQuest...", Color3.fromRGB(200, 165, 255))
+						pcall(function()
+							local comm = getCommF()
+							if comm then comm:InvokeServer("StartQuest", questItem.Quest, questItem.Level) end
+						end)
+						lastQuestTime = os.clock()
+						task.wait(0.4)
+					end
+					return
+				end
+
+				local mob, dist = getEnemy(questItem and questItem.Mob or nil)
+				if mob then
+					local mRoot = mob:FindFirstChild("HumanoidRootPart")
+					if mRoot then
+						local spot = mRoot.Position + Vector3.new(0, Config.HoverHeight, 0)
+						if dist > Config.HitRange then
+							setStatus("Lv." .. lv .. " -> " .. mob.Name, Color3.fromRGB(95, 190, 255))
+							tweenTo(spot)
+						else
+							setStatus("Lv." .. lv .. " Hit: " .. mob.Name, Color3.fromRGB(255, 115, 95))
+							root.CFrame = CFrame.new(spot, mRoot.Position)
+						end
+					end
+				else
+					setStatus("Lv." .. lv .. " Scan Mob...", Color3.fromRGB(140, 175, 255))
+				end
+			end)
+
+			if not ok then
+				setStatus("Err: " .. string.sub(tostring(err), 1, 18), Color3.fromRGB(255, 90, 90))
+			end
+		elseif not Toggles.AutoFarm then
+			setStatus("AutoFarm OFF", Color3.fromRGB(235, 100, 100))
+		end
+
+		task.wait(0.08)
+	end
+end)
+
 		minus.TextSize = 13
 		minus.Text = "-"
 		minus.Parent = row
