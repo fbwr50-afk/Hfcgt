@@ -1,4 +1,4 @@
--- loihud Auto Chest V5 - Chinh thoi gian bay theo giay (mac dinh 1.0s) + Gioi han khong giat
+-- loihud Auto Chest V6 - UI luon len truoc + Time 1.00s + Bay muot khong giat
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -10,9 +10,9 @@ local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
 local Config = {
-	Team = "Pirates",        -- "Pirates" hoặc "Marines"
-	StepTime = 1.00,         -- Thời gian (giây) cho mỗi chặng bay (mặc định 1s)
-	SafeMaxSpeed = 295,      -- Trần tốc độ an toàn (< 300) để không bị giật
+	Team = "Pirates",
+	StepTime = 1.00,
+	SafeMaxSpeed = 295,
 	StepDistance = 180,
 	MaxChestTime = 8,
 	HopWhenEmpty = 3.5,
@@ -36,7 +36,7 @@ local isTweening = false
 local function setStatus(text, color)
 	if statusLbl then
 		pcall(function()
-			statusLbl.Text = "Status: " .. text
+			statusLbl.Text = "Status: " .. tostring(text)
 			if color then
 				statusLbl.TextColor3 = color
 			end
@@ -53,7 +53,10 @@ local function updateCount()
 end
 
 local function updateTimeLbl()
-	Config.StepTime = math.clamp(tonumber(string.format("%.2f", Config.StepTime)) or 1.00, 0.20, 5.00)
+	local num = tonumber(Config.StepTime) or 1.00
+	if num < 0.20 then num = 0.20 end
+	if num > 5.00 then num = 5.00 end
+	Config.StepTime = math.floor(num * 100 + 0.5) / 100
 	if timeLbl then
 		pcall(function()
 			timeLbl.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
@@ -63,10 +66,10 @@ end
 
 local function ensureStabilizer(root)
 	if not root then return nil end
-	local bv = root:FindFirstChild("loihudTimeBV")
+	local bv = root:FindFirstChild("loihudSafeBV")
 	if not bv then
 		bv = Instance.new("BodyVelocity")
-		bv.Name = "loihudTimeBV"
+		bv.Name = "loihudSafeBV"
 		bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
 		bv.P = 1250
 		bv.Velocity = Vector3.zero
@@ -90,52 +93,16 @@ local function stopAllMove()
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.AssemblyAngularVelocity = Vector3.zero
 		end)
-		local bv = root:FindFirstChild("loihudTimeBV")
+		local bv = root:FindFirstChild("loihudSafeBV")
 		if bv then bv:Destroy() end
 	end
 end
 
-local function getCommF()
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-	return remotes and remotes:FindFirstChild("CommF_")
-end
-
-local function ensureTeam()
-	if LocalPlayer.Team then return true end
-	setStatus("Choosing Team...", Color3.fromRGB(235, 175, 60))
-	pcall(function()
-		local comm = getCommF()
-		if comm then comm:InvokeServer("SetTeam", Config.Team) end
-	end)
-	task.wait(1)
-	return LocalPlayer.Team ~= nil
-end
-
-RunService.Stepped:Connect(function()
-	local char = LocalPlayer.Character
-	if not char then return end
-	local root = char:FindFirstChild("HumanoidRootPart")
-
-	if Toggles.AutoChest then
-		if Toggles.Noclip then
-			for _, part in ipairs(char:GetDescendants()) do
-				if part:IsA("BasePart") then
-					part.CanCollide = false
-				end
-			end
-		end
-		if isTweening and root then
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-		end
-	end
-end)
-
 local function hopServer()
 	stopAllMove()
 	setStatus("Hopping Server...", Color3.fromRGB(240, 170, 60))
-	local ok = pcall(function()
-		local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+	pcall(function()
+		local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
 		local raw = game:HttpGet(url)
 		local data = HttpService:JSONDecode(raw)
 		if data and data.data then
@@ -148,15 +115,11 @@ local function hopServer()
 		end
 		TeleportService:Teleport(game.PlaceId, LocalPlayer)
 	end)
-	if not ok then
-		pcall(function()
-			TeleportService:Teleport(game.PlaceId, LocalPlayer)
-		end)
-	end
 end
 
+-- Tao UI ngay tu dau de luon len man hinh
 local function buildMenu()
-	local pg = LocalPlayer:WaitForChild("PlayerGui", 10)
+	local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
 	if not pg then return end
 
 	pcall(function()
@@ -285,7 +248,6 @@ local function buildMenu()
 	addToggle("AutoHop", "Auto Hop", 2)
 	addToggle("Noclip", "Noclip", 3)
 
-	-- Chỉnh thời gian bay (giây) trực tiếp trên menu
 	local timeRow = Instance.new("Frame")
 	timeRow.Size = UDim2.new(1, 0, 0, 28)
 	timeRow.LayoutOrder = 4
@@ -297,7 +259,7 @@ local function buildMenu()
 	timeLbl.Size = UDim2.new(1, -68, 1, 0)
 	timeLbl.Position = UDim2.new(0, 8, 0, 0)
 	timeLbl.BackgroundTransparency = 1
-	timeLbl.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
+	timeLbl.Text = "Time: 1.00s"
 	timeLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 	timeLbl.Font = Enum.Font.GothamBold
 	timeLbl.TextSize = 11
@@ -328,4 +290,42 @@ local function buildMenu()
 	incBtn.TextSize = 12
 	incBtn.Text = "+"
 	incBtn.Parent = timeRow
-	Instance.new("UICorner", incBtn).CornerRadius = U
+	Instance.new("UICorner", incBtn).CornerRadius = UDim.new(0, 5)
+	incBtn.MouseButton1Click:Connect(function()
+		Config.StepTime = Config.StepTime + 0.10
+		updateTimeLbl()
+	end)
+
+	local hopBtn = Instance.new("TextButton")
+	hopBtn.Size = UDim2.new(1, 0, 0, 28)
+	hopBtn.LayoutOrder = 5
+	hopBtn.BackgroundColor3 = Color3.fromRGB(180, 115, 30)
+	hopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	hopBtn.Font = Enum.Font.GothamBold
+	hopBtn.TextSize = 12
+	hopBtn.Text = "Hop Server Now"
+	hopBtn.Parent = holder
+	Instance.new("UICorner", hopBtn).CornerRadius = UDim.new(0, 6)
+	hopBtn.MouseButton1Click:Connect(hopServer)
+
+	updateTimeLbl()
+end
+
+pcall(buildMenu)
+
+RunService.Stepped:Connect(function()
+	local char = LocalPlayer.Character
+	if not char then return end
+	local root = char:FindFirstChild("HumanoidRootPart")
+
+	if Toggles.AutoChest then
+		if Toggles.Noclip then
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.CanCollide = false
+				end
+			end
+		end
+		if isTweening and root then
+			pcall(function()
+				root.
