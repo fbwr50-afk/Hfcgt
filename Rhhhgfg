@@ -1,11 +1,10 @@
--- loihud Auto Chest - Full Server + Smooth + Time Stepper (1.00s)
+-- loihud Auto Chest - Dung theo khung da len tren man hinh
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -15,7 +14,7 @@ local Config = {
 	SafeMaxSpeed = 290,
 	StepDistance = 175,
 	MaxChestTime = 8,
-	HopWhenEmpty = 3.5,
+	HopWhenEmpty = 4,
 }
 
 local Toggles = {
@@ -26,45 +25,42 @@ local Toggles = {
 
 local activeTween = nil
 local collectedCount = 0
-local statusLbl = nil
-local countLbl = nil
-local timeLbl = nil
 local noChestTime = nil
 local skippedOrDone = {}
 local isTweening = false
 
-local function setStatus(text, color)
-	if statusLbl then
+local statusLabel, countLabel, timeLabel
+
+local function setStatus(txt, col)
+	if statusLabel then
 		pcall(function()
-			statusLbl.Text = "Status: " .. tostring(text)
-			if color then
-				statusLbl.TextColor3 = color
-			end
+			statusLabel.Text = "Status: " .. tostring(txt)
+			if col then statusLabel.TextColor3 = col end
 		end)
 	end
 end
 
-local function updateCount()
-	if countLbl then
+local function refreshCount()
+	if countLabel then
 		pcall(function()
-			countLbl.Text = "Chest: " .. tostring(collectedCount)
+			countLabel.Text = "Chest: " .. tostring(collectedCount)
 		end)
 	end
 end
 
-local function updateTimeLbl()
-	local num = tonumber(Config.StepTime) or 1.00
-	if num < 0.20 then num = 0.20 end
-	if num > 5.00 then num = 5.00 end
-	Config.StepTime = math.floor(num * 100 + 0.5) / 100
-	if timeLbl then
+local function refreshTime()
+	local t = tonumber(Config.StepTime) or 1.00
+	if t < 0.20 then t = 0.20 end
+	if t > 5.00 then t = 5.00 end
+	Config.StepTime = math.floor(t * 100 + 0.5) / 100
+	if timeLabel then
 		pcall(function()
-			timeLbl.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
+			timeLabel.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
 		end)
 	end
 end
 
-local function stopAllMove()
+local function stopMove()
 	isTweening = false
 	if activeTween then
 		pcall(function() activeTween:Cancel() end)
@@ -81,25 +77,14 @@ local function stopAllMove()
 end
 
 local function hopServer()
-	stopAllMove()
-	setStatus("Hopping Server...", Color3.fromRGB(240, 170, 60))
+	stopMove()
+	setStatus("Hopping...", Color3.fromRGB(240, 175, 65))
 	pcall(function()
-		local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
-		local raw = game:HttpGet(url)
-		local data = HttpService:JSONDecode(raw)
-		if data and data.data then
-			for _, srv in ipairs(data.data) do
-				if srv.id ~= game.JobId and srv.playing < srv.maxPlayers then
-					TeleportService:TeleportToPlaceInstance(game.PlaceId, srv.id, LocalPlayer)
-					return
-				end
-			end
-		end
 		TeleportService:Teleport(game.PlaceId, LocalPlayer)
 	end)
 end
 
-local function buildMenu()
+local function buildUI()
 	local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
 	if not pg then return end
 
@@ -114,11 +99,11 @@ local function buildMenu()
 	sg.Parent = pg
 
 	local miniBtn = Instance.new("TextButton")
-	miniBtn.Size = UDim2.new(0, 114, 0, 32)
-	miniBtn.Position = UDim2.new(0.04, 0, 0.16, 0)
+	miniBtn.Size = UDim2.new(0, 110, 0, 30)
+	miniBtn.Position = UDim2.new(0.05, 0, 0.14, 0)
 	miniBtn.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
 	miniBtn.BorderSizePixel = 0
-	miniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	miniBtn.TextColor3 = Color3.fromRGB(110, 240, 170)
 	miniBtn.Font = Enum.Font.GothamBold
 	miniBtn.TextSize = 13
 	miniBtn.Text = "loihud"
@@ -126,17 +111,17 @@ local function buildMenu()
 	miniBtn.Draggable = true
 	miniBtn.Parent = sg
 
-	local panel = Instance.new("Frame")
-	panel.Size = UDim2.new(0, 228, 0, 226)
-	panel.Position = UDim2.new(0.04, 0, 0.22, 0)
-	panel.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
-	panel.BorderSizePixel = 0
-	panel.Active = true
-	panel.Draggable = true
-	panel.Parent = sg
+	local box = Instance.new("Frame")
+	box.Size = UDim2.new(0, 224, 0, 220)
+	box.Position = UDim2.new(0.05, 0, 0.20, 0)
+	box.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+	box.BorderSizePixel = 0
+	box.Active = true
+	box.Draggable = true
+	box.Parent = sg
 
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -36, 0, 26)
+	title.Size = UDim2.new(1, -34, 0, 24)
 	title.Position = UDim2.new(0, 8, 0, 2)
 	title.BackgroundTransparency = 1
 	title.Text = "loihud Chest"
@@ -144,154 +129,150 @@ local function buildMenu()
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Parent = panel
+	title.Parent = box
 
-	local closeBtn = Instance.new("TextButton")
-	closeBtn.Size = UDim2.new(0, 22, 0, 22)
-	closeBtn.Position = UDim2.new(1, -26, 0, 4)
-	closeBtn.BackgroundColor3 = Color3.fromRGB(52, 60, 78)
-	closeBtn.BorderSizePixel = 0
-	closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	closeBtn.Font = Enum.Font.GothamBold
-	closeBtn.TextSize = 12
-	closeBtn.Text = "x"
-	closeBtn.Parent = panel
-
-	closeBtn.MouseButton1Click:Connect(function()
-		panel.Visible = false
+	local xBtn = Instance.new("TextButton")
+	xBtn.Size = UDim2.new(0, 20, 0, 20)
+	xBtn.Position = UDim2.new(1, -24, 0, 4)
+	xBtn.BackgroundColor3 = Color3.fromRGB(52, 60, 78)
+	xBtn.BorderSizePixel = 0
+	xBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	xBtn.Font = Enum.Font.GothamBold
+	xBtn.TextSize = 12
+	xBtn.Text = "x"
+	xBtn.Parent = box
+	xBtn.MouseButton1Click:Connect(function()
+		box.Visible = false
 	end)
 	miniBtn.MouseButton1Click:Connect(function()
-		panel.Visible = not panel.Visible
+		box.Visible = not box.Visible
 	end)
 
-	statusLbl = Instance.new("TextLabel")
-	statusLbl.Size = UDim2.new(1, -16, 0, 18)
-	statusLbl.Position = UDim2.new(0, 8, 0, 28)
-	statusLbl.BackgroundTransparency = 1
-	statusLbl.Text = "Status: Ready"
-	statusLbl.TextColor3 = Color3.fromRGB(120, 235, 180)
-	statusLbl.Font = Enum.Font.GothamSemibold
-	statusLbl.TextSize = 11
-	statusLbl.TextXAlignment = Enum.TextXAlignment.Left
-	statusLbl.Parent = panel
+	statusLabel = Instance.new("TextLabel")
+	statusLabel.Size = UDim2.new(1, -16, 0, 18)
+	statusLabel.Position = UDim2.new(0, 8, 0, 26)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Text = "Status: Starting..."
+	statusLabel.TextColor3 = Color3.fromRGB(120, 235, 180)
+	statusLabel.Font = Enum.Font.GothamSemibold
+	statusLabel.TextSize = 11
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.Parent = box
 
-	countLbl = Instance.new("TextLabel")
-	countLbl.Size = UDim2.new(1, -16, 0, 18)
-	countLbl.Position = UDim2.new(0, 8, 0, 46)
-	countLbl.BackgroundTransparency = 1
-	countLbl.Text = "Chest: 0"
-	countLbl.TextColor3 = Color3.fromRGB(255, 215, 100)
-	countLbl.Font = Enum.Font.GothamBold
-	countLbl.TextSize = 12
-	countLbl.TextXAlignment = Enum.TextXAlignment.Left
-	countLbl.Parent = panel
+	countLabel = Instance.new("TextLabel")
+	countLabel.Size = UDim2.new(1, -16, 0, 18)
+	countLabel.Position = UDim2.new(0, 8, 0, 44)
+	countLabel.BackgroundTransparency = 1
+	countLabel.Text = "Chest: 0"
+	countLabel.TextColor3 = Color3.fromRGB(255, 215, 100)
+	countLabel.Font = Enum.Font.GothamBold
+	countLabel.TextSize = 12
+	countLabel.TextXAlignment = Enum.TextXAlignment.Left
+	countLabel.Parent = box
 
-	local function makeToggle(key, label, yPos, onChange)
-		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(1, -16, 0, 26)
-		btn.Position = UDim2.new(0, 8, 0, yPos)
-		btn.BorderSizePixel = 0
-		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 12
-		btn.Parent = panel
+	local function addBtn(key, text, y, cb)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, -16, 0, 25)
+		b.Position = UDim2.new(0, 8, 0, y)
+		b.BorderSizePixel = 0
+		b.TextColor3 = Color3.fromRGB(255, 255, 255)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 12
+		b.Parent = box
 
-		local function sync()
+		local function paint()
 			local on = Toggles[key]
-			btn.Text = label .. ": " .. (on and "ON" or "OFF")
-			btn.BackgroundColor3 = on and Color3.fromRGB(24, 155, 95) or Color3.fromRGB(165, 52, 52)
+			b.Text = text .. ": " .. (on and "ON" or "OFF")
+			b.BackgroundColor3 = on and Color3.fromRGB(24, 155, 95) or Color3.fromRGB(165, 52, 52)
 		end
 
-		sync()
-		btn.MouseButton1Click:Connect(function()
+		paint()
+		b.MouseButton1Click:Connect(function()
 			Toggles[key] = not Toggles[key]
-			sync()
-			if onChange then onChange(Toggles[key]) end
+			paint()
+			if cb then cb(Toggles[key]) end
 		end)
 	end
 
-	makeToggle("AutoChest", "Auto Chest", 68, function(on)
-		if not on then stopAllMove() end
+	addBtn("AutoChest", "Auto Chest", 66, function(on)
+		if not on then stopMove() end
 	end)
-	makeToggle("AutoHop", "Auto Hop", 98)
-	makeToggle("Noclip", "Noclip", 128)
+	addBtn("AutoHop", "Auto Hop", 94)
+	addBtn("Noclip", "Noclip", 122)
 
-	local timeBox = Instance.new("Frame")
-	timeBox.Size = UDim2.new(1, -16, 0, 26)
-	timeBox.Position = UDim2.new(0, 8, 0, 158)
-	timeBox.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
-	timeBox.BorderSizePixel = 0
-	timeBox.Parent = panel
+	local tRow = Instance.new("Frame")
+	tRow.Size = UDim2.new(1, -16, 0, 25)
+	tRow.Position = UDim2.new(0, 8, 0, 150)
+	tRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
+	tRow.BorderSizePixel = 0
+	tRow.Parent = box
 
-	timeLbl = Instance.new("TextLabel")
-	timeLbl.Size = UDim2.new(1, -62, 1, 0)
-	timeLbl.Position = UDim2.new(0, 6, 0, 0)
-	timeLbl.BackgroundTransparency = 1
-	timeLbl.Text = "Time: 1.00s"
-	timeLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	timeLbl.Font = Enum.Font.GothamBold
-	timeLbl.TextSize = 11
-	timeLbl.TextXAlignment = Enum.TextXAlignment.Left
-	timeLbl.Parent = timeBox
+	timeLabel = Instance.new("TextLabel")
+	timeLabel.Size = UDim2.new(1, -60, 1, 0)
+	timeLabel.Position = UDim2.new(0, 6, 0, 0)
+	timeLabel.BackgroundTransparency = 1
+	timeLabel.Text = "Time: 1.00s"
+	timeLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	timeLabel.Font = Enum.Font.GothamBold
+	timeLabel.TextSize = 11
+	timeLabel.TextXAlignment = Enum.TextXAlignment.Left
+	timeLabel.Parent = tRow
 
-	local decBtn = Instance.new("TextButton")
-	decBtn.Size = UDim2.new(0, 26, 0, 20)
-	decBtn.Position = UDim2.new(1, -56, 0.5, -10)
-	decBtn.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
-	decBtn.BorderSizePixel = 0
-	decBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	decBtn.Font = Enum.Font.GothamBold
-	decBtn.TextSize = 12
-	decBtn.Text = "-"
-	decBtn.Parent = timeBox
-	decBtn.MouseButton1Click:Connect(function()
+	local minus = Instance.new("TextButton")
+	minus.Size = UDim2.new(0, 24, 0, 19)
+	minus.Position = UDim2.new(1, -52, 0.5, -9)
+	minus.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
+	minus.BorderSizePixel = 0
+	minus.TextColor3 = Color3.fromRGB(255, 255, 255)
+	minus.Font = Enum.Font.GothamBold
+	minus.TextSize = 12
+	minus.Text = "-"
+	minus.Parent = tRow
+	minus.MouseButton1Click:Connect(function()
 		Config.StepTime = Config.StepTime - 0.10
-		updateTimeLbl()
+		refreshTime()
 	end)
 
-	local incBtn = Instance.new("TextButton")
-	incBtn.Size = UDim2.new(0, 26, 0, 20)
-	incBtn.Position = UDim2.new(1, -28, 0.5, -10)
-	incBtn.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
-	incBtn.BorderSizePixel = 0
-	incBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	incBtn.Font = Enum.Font.GothamBold
-	incBtn.TextSize = 12
-	incBtn.Text = "+"
-	incBtn.Parent = timeBox
-	incBtn.MouseButton1Click:Connect(function()
+	local plus = Instance.new("TextButton")
+	plus.Size = UDim2.new(0, 24, 0, 19)
+	plus.Position = UDim2.new(1, -26, 0.5, -9)
+	plus.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
+	plus.BorderSizePixel = 0
+	plus.TextColor3 = Color3.fromRGB(255, 255, 255)
+	plus.Font = Enum.Font.GothamBold
+	plus.TextSize = 12
+	plus.Text = "+"
+	plus.Parent = tRow
+	plus.MouseButton1Click:Connect(function()
 		Config.StepTime = Config.StepTime + 0.10
-		updateTimeLbl()
+		refreshTime()
 	end)
 
-	local hopBtn = Instance.new("TextButton")
-	hopBtn.Size = UDim2.new(1, -16, 0, 26)
-	hopBtn.Position = UDim2.new(0, 8, 0, 190)
-	hopBtn.BackgroundColor3 = Color3.fromRGB(180, 115, 30)
-	hopBtn.BorderSizePixel = 0
-	hopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	hopBtn.Font = Enum.Font.GothamBold
-	hopBtn.TextSize = 12
-	hopBtn.Text = "Hop Server Now"
-	hopBtn.Parent = panel
-	hopBtn.MouseButton1Click:Connect(hopServer)
+	local hopNow = Instance.new("TextButton")
+	hopNow.Size = UDim2.new(1, -16, 0, 25)
+	hopNow.Position = UDim2.new(0, 8, 0, 180)
+	hopNow.BackgroundColor3 = Color3.fromRGB(180, 115, 30)
+	hopNow.BorderSizePixel = 0
+	hopNow.TextColor3 = Color3.fromRGB(255, 255, 255)
+	hopNow.Font = Enum.Font.GothamBold
+	hopNow.TextSize = 12
+	hopNow.Text = "Hop Server"
+	hopNow.Parent = box
+	hopNow.MouseButton1Click:Connect(hopServer)
 
-	updateTimeLbl()
+	refreshTime()
 end
 
-pcall(buildMenu)
+buildUI()
 
 RunService.Stepped:Connect(function()
 	local char = LocalPlayer.Character
 	if not char then return end
 	local root = char:FindFirstChild("HumanoidRootPart")
-
 	if Toggles.AutoChest then
 		if Toggles.Noclip then
-			for _, part in ipairs(char:GetDescendants()) do
-				if part:IsA("BasePart") then
-					part.CanCollide = false
-				end
+			for _, p in ipairs(char:GetDescendants()) do
+				if p:IsA("BasePart") then p.CanCollide = false end
 			end
 		end
 		if isTweening and root then
@@ -307,122 +288,85 @@ local function ensureTeam()
 	if LocalPlayer.Team then return true end
 	setStatus("Choosing Team...", Color3.fromRGB(235, 175, 60))
 	pcall(function()
-		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-		local comm = remotes and remotes:FindFirstChild("CommF_")
-		if comm then comm:InvokeServer("SetTeam", Config.Team) end
+		local r = ReplicatedStorage:FindFirstChild("Remotes")
+		local c = r and r:FindFirstChild("CommF_")
+		if c then c:InvokeServer("SetTeam", Config.Team) end
 	end)
 	task.wait(1)
 	return LocalPlayer.Team ~= nil
 end
 
-local function isChestValid(obj)
-	if not obj or not obj.Parent or skippedOrDone[obj] then
-		return false
-	end
-	if obj:GetAttribute("IsDisabled") then
-		return false
-	end
+local function isChestOk(obj)
+	if not obj or not obj.Parent or skippedOrDone[obj] then return false end
+	if obj:GetAttribute("IsDisabled") then return false end
 	return true
 end
 
-local function findNextChest(root)
-	local bestObj, bestPos, bestDist = nil, nil, math.huge
-
+local function findChest(root)
+	local bObj, bPos, bDist = nil, nil, math.huge
 	for _, c in ipairs(CollectionService:GetTagged("_ChestTagged")) do
-		if isChestValid(c) then
+		if isChestOk(c) then
 			local cf = c:IsA("Model") and c:GetPivot() or (c:IsA("BasePart") and c.CFrame)
 			if cf then
 				local d = (root.Position - cf.Position).Magnitude
-				if d < bestDist then
-					bestDist = d
-					bestObj = c
-					bestPos = cf.Position
-				end
+				if d < bDist then bDist, bObj, bPos = d, c, cf.Position end
 			end
 		end
 	end
-
-	if bestPos then
-		return bestObj, bestPos, bestDist
-	end
+	if bPos then return bObj, bPos, bDist end
 
 	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and obj:FindFirstChild("TouchInterest") and isChestValid(obj) then
+		if obj:IsA("BasePart") and obj:FindFirstChild("TouchInterest") and isChestOk(obj) then
 			if string.find(string.lower(obj.Name), "chest", 1, true) then
 				local d = (root.Position - obj.Position).Magnitude
-				if d < bestDist then
-					bestDist = d
-					bestObj = obj
-					bestPos = obj.Position
-				end
+				if d < bDist then bDist, bObj, bPos = d, obj, obj.Position end
 			end
 		end
 	end
-
-	return bestObj, bestPos, bestDist
+	return bObj, bPos, bDist
 end
 
-local function glideByTime(targetPos, chestObj)
+local function flyStep(targetPos, chestObj)
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not root or not hum or hum.Health <= 0 then return false end
+	if not root or not hum or hum.Health <= 0 then return end
 
-	local finalGoal = targetPos + Vector3.new(0, 0.5, 0)
-	local targetStepTime = Config.StepTime
-	local totalStart = os.clock()
+	local goal = targetPos + Vector3.new(0, 0.5, 0)
+	local startT = os.clock()
 
 	while Toggles.AutoChest and root.Parent and hum.Health > 0 do
-		if chestObj and not isChestValid(chestObj) then
-			break
-		end
-		if (os.clock() - totalStart) > Config.MaxChestTime then
-			break
-		end
+		if chestObj and not isChestOk(chestObj) then break end
+		if (os.clock() - startT) > Config.MaxChestTime then break end
 
-		local delta = finalGoal - root.Position
+		local delta = goal - root.Position
 		local dist = delta.Magnitude
 		if dist <= 3.5 then
-			pcall(function()
-				root.CFrame = CFrame.new(finalGoal)
-			end)
+			pcall(function() root.CFrame = CFrame.new(goal) end)
 			break
 		end
 
-		local maxStep = math.min(Config.StepDistance, Config.SafeMaxSpeed * targetStepTime)
-		local stepDist = math.min(dist, math.max(1, maxStep))
-		local nextPos = root.Position + (delta.Unit * stepDist)
-		local dur = math.max(0.05, targetStepTime)
+		local maxS = math.min(Config.StepDistance, Config.SafeMaxSpeed * Config.StepTime)
+		local stepD = math.min(dist, math.max(1, maxS))
+		local nextPos = root.Position + (delta.Unit * stepD)
+		local dur = math.max(0.05, Config.StepTime)
 
-		if activeTween then
-			pcall(function() activeTween:Cancel() end)
-			activeTween = nil
-		end
-
+		if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
 		isTweening = true
 		local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(nextPos) })
 		activeTween = tw
 		tw:Play()
 
-		local segStart = os.clock()
+		local s0 = os.clock()
 		while tw.PlaybackState == Enum.EasingPlaybackState.Playing do
-			if not Toggles.AutoChest or (os.clock() - segStart) > (dur + 0.4) then
-				break
-			end
-			if chestObj and not isChestValid(chestObj) then
-				break
-			end
+			if not Toggles.AutoChest or (os.clock() - s0) > (dur + 0.4) then break end
+			if chestObj and not isChestOk(chestObj) then break end
 			task.wait(0.03)
 		end
 
 		isTweening = false
-		if activeTween then
-			pcall(function() activeTween:Cancel() end)
-			activeTween = nil
-		end
+		if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
 	end
-
-	return true
 end
 
 task.spawn(function()
@@ -430,7 +374,6 @@ task.spawn(function()
 		if Toggles.AutoChest then
 			local ok, err = pcall(function()
 				if not ensureTeam() then return end
-
 				local char = LocalPlayer.Character
 				local root = char and char:FindFirstChild("HumanoidRootPart")
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -440,19 +383,36 @@ task.spawn(function()
 					return
 				end
 
-				local chestObj, chestPos, dist = findNextChest(root)
-				if chestPos then
+				local obj, pos, dist = findChest(root)
+				if pos then
 					noChestTime = nil
-					setStatus("Time " .. string.format("%.2f", Config.StepTime) .. "s (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
-					glideByTime(chestPos, chestObj)
-
+					setStatus("Fly " .. string.format("%.2f", Config.StepTime) .. "s (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
+					flyStep(pos, obj)
 					task.wait(0.05)
-					if not chestObj or not chestObj.Parent or chestObj:GetAttribute("IsDisabled") then
+					if not obj or not obj.Parent or obj:GetAttribute("IsDisabled") then
 						collectedCount = collectedCount + 1
-						updateCount()
-						if chestObj then skippedOrDone[chestObj] = true end
-					else
-						skippedOrDone[chestObj] = true
+						refreshCount()
 					end
+					if obj then skippedOrDone[obj] = true end
 				else
-					setStatus("Server Cleared!", Color3.fromRGB(240, 190,
+					setStatus("Server Cleared!", Color3.fromRGB(240, 190, 75))
+					if not noChestTime then
+						noChestTime = os.clock()
+					elseif Toggles.AutoHop and (os.clock() - noChestTime >= Config.HopWhenEmpty) then
+						hopServer()
+						task.wait(3)
+					end
+					task.wait(0.35)
+				end
+			end)
+			if not ok then
+				setStatus("Err: " .. tostring(err):sub(1, 24), Color3.fromRGB(255, 90, 90))
+			end
+		else
+			stopMove()
+			setStatus("OFF", Color3.fromRGB(235, 100, 100))
+			task.wait(0.2)
+		end
+		task.wait(0.03)
+	end
+end)
