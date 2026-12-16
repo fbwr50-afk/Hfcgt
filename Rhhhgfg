@@ -1,304 +1,294 @@
--- Auto Chest Tween V9 - Fix đứng im + Hiện trạng thái trực tiếp trên nút UI
+-- Kaitun Core V2 - Tốc độ đánh nhanh nhất + Auto Equip + Auto Haki
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
-getgenv().AutoChest = true
-local SelectedTeam = "Pirates"
-local TweenSpeed = 600
-local CooldownTime = 7
-local EmptyScansBeforeNextIsland = 3
+getgenv().KaitunEnabled = true
 
-local visitedChests = {}
-local islandIndex = 1
-local emptyScans = 0
+local Config = {
+	Team = "Pirates",        -- "Pirates" hoặc "Marines"
+	TweenSpeed = 450,        -- Tốc độ bay tới quái
+	AttackRange = 20,        -- Khoảng cách bắt đầu xả đòn
+	AttackDelay = 0.05,      -- Độ trễ giữa mỗi nhịp đánh (càng nhỏ càng nhanh, 0.05 = rất nhanh)
+	HeightOffset = 11,       -- Độ cao đứng đánh trên quái
+	AutoHaki = true,         -- Tự bật Buso Haki
+}
+
 local activeTween = nil
-local ToggleBtn = nil
+local StatusBtn = nil
+local lastHakiTime = 0
 
-local function setStatus(text, color)
-	if ToggleBtn then
+local function setState(text, color)
+	if StatusBtn then
 		pcall(function()
-			ToggleBtn.Text = text
+			StatusBtn.Text = "Kaitun: " .. text
 			if color then
-				ToggleBtn.BackgroundColor3 = color
+				StatusBtn.BackgroundColor3 = color
 			end
 		end)
 	end
 end
 
-local SeaIslands = {
-	[2753915549] = { -- Sea 1
-		Vector3.new(-4850, 120, 4350),
-		Vector3.new(950, 120, 1400),
-		Vector3.new(1100, 140, 4500),
-		Vector3.new(-1600, 140, -3100),
-		Vector3.new(-4900, 720, -2600),
-		Vector3.new(5300, 90, 400),
-	},
-	[4442272183] = { -- Sea 2
-		Vector3.new(-600, 110, 1000),
-		Vector3.new(-2400, 120, -2700),
-		Vector3.new(2500, 120, -700),
-		Vector3.new(-6500, 120, -1200),
-		Vector3.new(2900, 140, -3800),
-		Vector3.new(-5500, 140, 6000),
-	},
-	[7449423635] = { -- Sea 3
-		Vector3.new(-5500, 110, -800),
-		Vector3.new(5500, 120, 400),
-		Vector3.new(2200, 120, -6800),
-		Vector3.new(-12100, 380, -10500),
-		Vector3.new(-9500, 140, 6000),
-		Vector3.new(-13500, 460, -7000),
-	},
-}
-
-local DefaultIslands = {
-	Vector3.new(-4850, 120, 4350),
-	Vector3.new(-600, 110, 1000),
-	Vector3.new(-5500, 110, -800),
-}
-
-local function getIslandList()
-	return SeaIslands[game.PlaceId] or DefaultIslands
-end
-
-local function getRoot()
-	local char = player.Character or player.CharacterAdded:Wait()
-	return char:FindFirstChild("HumanoidRootPart")
-end
-
-local function cancelCurrentTween()
+local function cancelTween()
 	if activeTween then
-		pcall(function()
-			activeTween:Cancel()
-		end)
+		pcall(function() activeTween:Cancel() end)
 		activeTween = nil
 	end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root then
-		local bv = root:FindFirstChild("ChestTweenBV")
+		local bv = root:FindFirstChild("KaitunBV")
 		if bv then bv:Destroy() end
 	end
 end
 
--- 1. Tự chọn phe
-task.spawn(function()
-	while not player.Team do
-		pcall(function()
-			local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-			if commF then
-				commF:InvokeServer("SetTeam", SelectedTeam)
-			end
-		end)
-		task.wait(1)
-	end
-end)
-
--- 2. UI nổi kéo thả được
+-- 1. UI nổi hiển thị trạng thái
+local parentGui = (gethui and gethui()) or CoreGui
 pcall(function()
-	local parentGui = (gethui and gethui()) or CoreGui
-	if parentGui:FindFirstChild("AutoChestTween_UI") then
-		parentGui:FindFirstChild("AutoChestTween_UI"):Destroy()
+	if parentGui:FindFirstChild("KaitunCore_UI") then
+		parentGui.KaitunCore_UI:Destroy()
 	end
 end)
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "AutoChestTween_UI"
+ScreenGui.Name = "KaitunCore_UI"
 ScreenGui.ResetOnSpawn = false
-ScreenGui.Parent = (gethui and gethui()) or CoreGui
+ScreenGui.Parent = parentGui
 
-ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 195, 0, 42)
-ToggleBtn.Position = UDim2.new(0.05, 0, 0.25, 0)
-ToggleBtn.BackgroundColor3 = Color3.fromRGB(30, 180, 90)
-ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ToggleBtn.Font = Enum.Font.GothamBold
-ToggleBtn.TextSize = 13
-ToggleBtn.Text = "600: Starting..."
-ToggleBtn.Active = true
-ToggleBtn.Draggable = true
-ToggleBtn.Parent = ScreenGui
+StatusBtn = Instance.new("TextButton")
+StatusBtn.Size = UDim2.new(0, 215, 0, 42)
+StatusBtn.Position = UDim2.new(0.05, 0, 0.25, 0)
+StatusBtn.BackgroundColor3 = Color3.fromRGB(25, 165, 95)
+StatusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+StatusBtn.Font = Enum.Font.GothamBold
+StatusBtn.TextSize = 13
+StatusBtn.Text = "Kaitun: Fast V2 Ready"
+StatusBtn.Active = true
+StatusBtn.Draggable = true
+StatusBtn.Parent = ScreenGui
+Instance.new("UICorner", StatusBtn).CornerRadius = UDim.new(0, 8)
 
-Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 8)
-
-ToggleBtn.MouseButton1Click:Connect(function()
-	getgenv().AutoChest = not getgenv().AutoChest
-	if getgenv().AutoChest then
-		setStatus("600: ON", Color3.fromRGB(30, 180, 90))
+StatusBtn.MouseButton1Click:Connect(function()
+	getgenv().KaitunEnabled = not getgenv().KaitunEnabled
+	if getgenv().KaitunEnabled then
+		setState("ON (Fast)", Color3.fromRGB(25, 165, 95))
 	else
-		cancelCurrentTween()
-		setStatus("600: OFF", Color3.fromRGB(200, 50, 50))
+		cancelTween()
+		setState("OFF", Color3.fromRGB(200, 55, 55))
 	end
 end)
 
--- 3. Noclip
+-- 2. Noclip xuyên vật cản khi chạy
 RunService.Stepped:Connect(function()
-	if getgenv().AutoChest then
-		local char = player.Character
-		if char then
-			for _, part in ipairs(char:GetDescendants()) do
-				if part:IsA("BasePart") then
-					part.CanCollide = false
-				end
+	if getgenv().KaitunEnabled and player.Character then
+		for _, part in ipairs(player.Character:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
 			end
 		end
 	end
 end)
 
-local function isChestReady(chest)
-	if not chest or not chest.Parent then return false end
-	if chest:GetAttribute("IsDisabled") then return false end
-	local exp = visitedChests[chest]
-	if exp and os.clock() < exp then
-		return false
-	end
-	return true
+-- 3. Tự chọn phe
+local function ensureTeam()
+	if player.Team then return true end
+	setState("Selecting Team", Color3.fromRGB(220, 150, 20))
+	pcall(function()
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local commF = remotes and remotes:FindFirstChild("CommF_")
+		if commF then
+			commF:InvokeServer("SetTeam", Config.Team)
+		end
+	end)
+	task.wait(1)
+	return player.Team ~= nil
 end
 
-local function getChestPosition(chest)
-	if chest:IsA("Model") then
-		return chest:GetPivot().Position
-	elseif chest:IsA("BasePart") then
-		return chest.Position
-	end
-	local part = chest:FindFirstChildWhichIsA("BasePart", true)
-	return part and part.Position
+-- 4. Tự bật Haki vũ trang
+local function ensureHaki()
+	if not Config.AutoHaki then return end
+	local char = player.Character
+	if not char then return end
+	if char:FindFirstChild("HasBuso") then return end
+	if os.clock() - lastHakiTime < 3 then return end
+
+	lastHakiTime = os.clock()
+	pcall(function()
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local commF = remotes and remotes:FindFirstChild("CommF_")
+		if commF then
+			commF:InvokeServer("Buso")
+		end
+	end)
 end
 
-local function getNearestChest(root)
-	local nearest = nil
-	local minDist = math.huge
+-- 5. Tự trang bị vũ khí
+local function equipWeapon()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local backpack = player:FindFirstChild("Backpack")
+	if not char or not hum or hum.Health <= 0 or not backpack then return end
 
-	for _, chest in ipairs(CollectionService:GetTagged("_ChestTagged")) do
-		if isChestReady(chest) then
-			local pos = getChestPosition(chest)
-			if pos then
-				local dist = (root.Position - pos).Magnitude
-				if dist > 3 and dist < minDist then
-					minDist = dist
-					nearest = chest
-				end
-			end
+	-- Nếu đã cầm Tool trên tay thì giữ nguyên
+	if char:FindFirstChildOfClass("Tool") then return end
+
+	-- Ưu tiên Melee / Sword / Gun đầu tiên trong Backpack
+	for _, item in ipairs(backpack:GetChildren()) do
+		if item:IsA("Tool") then
+			pcall(function()
+				hum:EquipTool(item)
+			end)
+			break
 		end
 	end
-
-	if not nearest then
-		for _, obj in ipairs(workspace:GetDescendants()) do
-			if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest") then
-				if obj:FindFirstChild("TouchInterest") and isChestReady(obj) then
-					local dist = (root.Position - obj.Position).Magnitude
-					if dist > 3 and dist < minDist then
-						minDist = dist
-						nearest = obj
-					end
-				end
-			end
-		end
-	end
-
-	return nearest
 end
 
-local function tweenToPos(root, targetPos, stopIfChestFound)
-	if not root or not root.Parent or not targetPos then return end
+-- 6. Bay tới mục tiêu
+local function flyTo(targetPos)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 then return false end
 
-	cancelCurrentTween()
+	cancelTween()
 
 	local bv = Instance.new("BodyVelocity")
-	bv.Name = "ChestTweenBV"
+	bv.Name = "KaitunBV"
 	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
 	bv.Velocity = Vector3.zero
 	bv.Parent = root
 
-	local goalCFrame = CFrame.new(targetPos + Vector3.new(0, 2, 0))
-	local distance = (root.Position - goalCFrame.Position).Magnitude
-	local duration = math.clamp(distance / TweenSpeed, 0.05, 8)
+	local goal = CFrame.new(targetPos)
+	local dist = (root.Position - goal.Position).Magnitude
+	local duration = math.clamp(dist / Config.TweenSpeed, 0.04, 10)
 
-	local tween = TweenService:Create(
-		root,
-		TweenInfo.new(duration, Enum.EasingStyle.Linear),
-		{ CFrame = goalCFrame }
-	)
+	local tween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = goal })
 	activeTween = tween
 	tween:Play()
 
-	local startClock = os.clock()
+	local t0 = os.clock()
 	while tween.PlaybackState == Enum.EasingPlaybackState.Playing do
-		if not getgenv().AutoChest or not root.Parent then
+		if not getgenv().KaitunEnabled or (os.clock() - t0) > (duration + 1.5) then
 			break
 		end
-		if os.clock() - startClock > duration + 1.5 then
-			break
-		end
-		if stopIfChestFound and getNearestChest(root) then
-			break
-		end
-		task.wait(0.08)
+		task.wait(0.05)
 	end
 
-	cancelCurrentTween()
+	cancelTween()
+	return true
 end
 
--- 4. Vòng lặp chính
+-- 7. Tìm quái sống gần nhất
+local function getNearestEnemy()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local enemiesFolder = workspace:FindFirstChild("Enemies")
+	if not root or not enemiesFolder then return nil, math.huge end
+
+	local nearest, bestDist = nil, math.huge
+	for _, mob in ipairs(enemiesFolder:GetChildren()) do
+		local mRoot = mob:FindFirstChild("HumanoidRootPart")
+		local mHum = mob:FindFirstChildOfClass("Humanoid")
+		if mRoot and mHum and mHum.Health > 0 then
+			local d = (root.Position - mRoot.Position).Magnitude
+			if d < bestDist then
+				bestDist = d
+				nearest = mob
+			end
+		end
+	end
+	return nearest, bestDist
+end
+
+-- 8. Thực hiện 1 nhịp đánh nhanh (Activate Tool + Click chuột/màn hình)
+local function performFastHit()
+	local char = player.Character
+	if not char then return end
+
+	local tool = char:FindFirstChildOfClass("Tool")
+	if tool then
+		pcall(function()
+			tool:Activate()
+		end)
+	end
+
+	pcall(function()
+		local cam = workspace.CurrentCamera
+		local x = cam and (cam.ViewportSize.X * 0.5) or 500
+		local y = cam and (cam.ViewportSize.Y * 0.5) or 300
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+	end)
+end
+
+-- Luồng đánh tốc độ cao chạy độc lập khi đang ở gần quái
 task.spawn(function()
-	task.wait(1)
 	while true do
-		if getgenv().AutoChest then
+		if getgenv().KaitunEnabled then
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local mob, dist = getNearestEnemy()
+
+			if char and root and hum and hum.Health > 0 and mob and dist <= (Config.AttackRange + 6) then
+				equipWeapon()
+				ensureHaki()
+				performFastHit()
+				task.wait(Config.AttackDelay)
+			else
+				task.wait(0.12)
+			end
+		else
+			task.wait(0.2)
+		end
+	end
+end)
+
+-- 9. Vòng lặp di chuyển & bám quái chính
+task.spawn(function()
+	while true do
+		if getgenv().KaitunEnabled then
 			local ok, err = pcall(function()
-				local root = getRoot()
-				if not root then
-					setStatus("600: No Root", Color3.fromRGB(220, 140, 20))
+				if not ensureTeam() then return end
+
+				local char = player.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if not root or not hum or hum.Health <= 0 then
+					setState("Respawning...", Color3.fromRGB(210, 130, 25))
 					task.wait(0.5)
 					return
 				end
 
-				setStatus("600: Scanning", Color3.fromRGB(30, 180, 90))
-				local chest = getNearestChest(root)
-
-				if chest then
-					local pos = getChestPosition(chest)
-					if pos then
-						emptyScans = 0
-						visitedChests[chest] = os.clock() + CooldownTime
-						setStatus("600: Flying Chest", Color3.fromRGB(0, 145, 230))
-						tweenToPos(root, pos, false)
-						task.wait(0.12)
+				local mob, dist = getNearestEnemy()
+				if mob then
+					local mRoot = mob:FindFirstChild("HumanoidRootPart")
+					if mRoot then
+						local combatPos = mRoot.Position + Vector3.new(0, Config.HeightOffset, 0)
+						if dist > Config.AttackRange then
+							setState("Fly -> Target", Color3.fromRGB(0, 145, 230))
+							flyTo(combatPos)
+						else
+							setState("Fast Hit (" .. tostring(Config.AttackDelay) .. "s)", Color3.fromRGB(235, 65, 45))
+							root.CFrame = CFrame.new(combatPos, mRoot.Position)
+						end
 					end
 				else
-					emptyScans = emptyScans + 1
-					setStatus("600: Empty " .. emptyScans .. "/" .. EmptyScansBeforeNextIsland, Color3.fromRGB(220, 150, 20))
-					if emptyScans >= EmptyScansBeforeNextIsland then
-						local list = getIslandList()
-						if islandIndex > #list then
-							islandIndex = 1
-						end
-						local nextIsland = list[islandIndex]
-						islandIndex = islandIndex + 1
-						emptyScans = 0
-
-						setStatus("600: Island #" .. (islandIndex - 1), Color3.fromRGB(140, 80, 220))
-						if root.Position.Y < 260 then
-							tweenToPos(root, Vector3.new(root.Position.X, 320, root.Position.Z), false)
-						end
-						tweenToPos(root, Vector3.new(nextIsland.X, math.max(nextIsland.Y, 260), nextIsland.Z), true)
-						task.wait(1.0)
-					end
+					setState("Scanning Mobs", Color3.fromRGB(90, 120, 210))
 				end
 			end)
 
 			if not ok then
-				setStatus("Err: " .. string.sub(tostring(err), 1, 18), Color3.fromRGB(200, 40, 40))
+				setState("Err: " .. string.sub(tostring(err), 1, 18), Color3.fromRGB(200, 40, 40))
 			end
 		else
-			setStatus("600: OFF", Color3.fromRGB(200, 50, 50))
+			setState("OFF", Color3.fromRGB(200, 55, 55))
 		end
 
-		task.wait(0.2)
+		task.wait(0.08)
 	end
 end)
