@@ -1,4 +1,4 @@
--- Auto Chest Teleport V4 - Hỗ trợ Sea 1, Sea 2, Sea 3
+-- Auto Chest Teleport V5 - Ép chuyển đảo dứt khoát + Nút Hop thủ công
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
@@ -7,43 +7,44 @@ local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
 getgenv().AutoChest = true
-local SelectedTeam = "Pirates" -- Đổi thành "Marines" nếu thích Hải Quân
-local TPDelay = 0.45
-local CooldownTime = 5
-local IslandHopDelay = 2.2 -- Thời gian chờ cho map & rương tải khi nhảy đảo
+local SelectedTeam = "Pirates"
+local TPDelay = 0.5
+local CooldownTime = 8
+local EmptyScansBeforeHop = 3 -- Số lần quét không thấy rương mới trước khi chuyển đảo
+local HopHoldTime = 1.2 -- Giữ ở tọa độ đảo mới để map tải & bớt bị giật về
 
 local visitedChests = {}
 local islandIndex = 1
+local emptyScans = 0
+local lastHopClock = 0
 
--- Tọa độ các đảo theo từng Sea (có thể chỉnh thêm tùy vị trí rương thực tế)
 local SeaCheckpoints = {
 	[2753915549] = { -- Sea 1
-		Vector3.new(-4850, 750, 4350),   -- Pirate Starter / Marine / Jungle
-		Vector3.new(950, 140, 1400),     -- Jungle / Pirate Village
-		Vector3.new(1100, 200, 4500),    -- Desert / Frozen Village
-		Vector3.new(-1600, 200, -3100),  -- Middle Town / Prison / Magma
-		Vector3.new(-4900, 720, -2600),  -- Upper Skylands
-		Vector3.new(5300, 90, 400),      -- Fountain City
+		Vector3.new(-4850, 750, 4350),
+		Vector3.new(950, 140, 1400),
+		Vector3.new(1100, 200, 4500),
+		Vector3.new(-1600, 200, -3100),
+		Vector3.new(-4900, 720, -2600),
+		Vector3.new(5300, 90, 400),
 	},
 	[4442272183] = { -- Sea 2
-		Vector3.new(-600, 100, 1000),    -- Kingdom of Rose / Cafe
-		Vector3.new(-2400, 120, -2700),  -- Green Zone / Factory
-		Vector3.new(2500, 120, -700),    -- Hot and Cold
-		Vector3.new(-6500, 120, -1200),  -- Cursed Ship
-		Vector3.new(2900, 150, -3800),   -- Ice Castle / Snow Mountain
-		Vector3.new(-5500, 150, 6000),   -- Forgotten Island / Dark Arena
+		Vector3.new(-600, 100, 1000),
+		Vector3.new(-2400, 120, -2700),
+		Vector3.new(2500, 120, -700),
+		Vector3.new(-6500, 120, -1200),
+		Vector3.new(2900, 150, -3800),
+		Vector3.new(-5500, 150, 6000),
 	},
 	[7449423635] = { -- Sea 3
-		Vector3.new(-5500, 100, -800),   -- Port Town
-		Vector3.new(5500, 120, 400),     -- Hydra Island
-		Vector3.new(2200, 120, -6800),   -- Great Tree
-		Vector3.new(-12100, 400, -10500),-- Turtle / Mansion
-		Vector3.new(-9500, 150, 6000),   -- Haunted Castle
-		Vector3.new(-13500, 480, -7000), -- Tiki Outpost khu vực
+		Vector3.new(-5500, 100, -800),
+		Vector3.new(5500, 120, 400),
+		Vector3.new(2200, 120, -6800),
+		Vector3.new(-12100, 400, -10500),
+		Vector3.new(-9500, 150, 6000),
+		Vector3.new(-13500, 480, -7000),
 	},
 }
 
--- Mặc định dự phòng nếu PlaceId khác
 local DefaultCheckpoints = {
 	Vector3.new(-4850, 750, 4350),
 	Vector3.new(-600, 100, 1000),
@@ -54,7 +55,7 @@ local function getCurrentCheckpoints()
 	return SeaCheckpoints[game.PlaceId] or DefaultCheckpoints
 end
 
--- 1. Tự chọn phe khi mới vào game
+-- 1. Tự chọn phe
 task.spawn(function()
 	while not player.Team do
 		pcall(function()
@@ -67,7 +68,7 @@ task.spawn(function()
 	end
 end)
 
--- 2. Nút UI bật/tắt nổi kéo thả được
+-- 2. UI bật/tắt + nút chuyển đảo nhanh
 pcall(function()
 	if CoreGui:FindFirstChild("AutoChestTP_UI") then
 		CoreGui:FindFirstChild("AutoChestTP_UI"):Destroy()
@@ -80,20 +81,32 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = (gethui and gethui()) or CoreGui
 
 local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 170, 0, 40)
+ToggleBtn.Size = UDim2.new(0, 155, 0, 38)
 ToggleBtn.Position = UDim2.new(0.05, 0, 0.25, 0)
 ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
 ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ToggleBtn.Font = Enum.Font.GothamBold
-ToggleBtn.TextSize = 14
+ToggleBtn.TextSize = 13
 ToggleBtn.Text = "Auto Chest TP: ON"
 ToggleBtn.Active = true
 ToggleBtn.Draggable = true
 ToggleBtn.Parent = ScreenGui
 
-local UICorner = Instance.new("UICorner")
-UICorner.CornerRadius = UDim.new(0, 8)
-UICorner.Parent = ToggleBtn
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 8)
+
+local HopBtn = Instance.new("TextButton")
+HopBtn.Size = UDim2.new(0, 95, 0, 38)
+HopBtn.Position = UDim2.new(0.05, 162, 0.25, 0)
+HopBtn.BackgroundColor3 = Color3.fromRGB(230, 130, 20)
+HopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+HopBtn.Font = Enum.Font.GothamBold
+HopBtn.TextSize = 13
+HopBtn.Text = "Hop Island"
+HopBtn.Active = true
+HopBtn.Draggable = true
+HopBtn.Parent = ScreenGui
+
+Instance.new("UICorner", HopBtn).CornerRadius = UDim.new(0, 8)
 
 ToggleBtn.MouseButton1Click:Connect(function()
 	getgenv().AutoChest = not getgenv().AutoChest
@@ -106,7 +119,7 @@ ToggleBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
--- 3. Noclip chống kẹt
+-- 3. Noclip
 RunService.Stepped:Connect(function()
 	if getgenv().AutoChest then
 		local char = player.Character
@@ -185,7 +198,7 @@ local function tpRootTo(pos)
 
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
-	root.CFrame = CFrame.new(pos + Vector3.new(0, 2, 0))
+	root.CFrame = CFrame.new(pos + Vector3.new(0, 2.5, 0))
 end
 
 local function hopToNextIsland()
@@ -195,24 +208,37 @@ local function hopToNextIsland()
 	end
 	local targetPos = list[islandIndex]
 	islandIndex = islandIndex + 1
+	emptyScans = 0
+	lastHopClock = os.clock()
 	tpRootTo(targetPos)
-	task.wait(IslandHopDelay)
 end
+
+HopBtn.MouseButton1Click:Connect(function()
+	pcall(hopToNextIsland)
+end)
 
 -- 4. Vòng lặp chính
 task.spawn(function()
 	while task.wait(TPDelay) do
 		if getgenv().AutoChest then
 			pcall(function()
+				if os.clock() - lastHopClock < HopHoldTime then
+					return
+				end
+
 				local chest = getNearestChest()
 				if chest then
 					local pos = getChestPosition(chest)
 					if pos then
+						emptyScans = 0
 						visitedChests[chest] = os.clock() + CooldownTime
 						tpRootTo(pos)
 					end
 				else
-					hopToNextIsland()
+					emptyScans = emptyScans + 1
+					if emptyScans >= EmptyScansBeforeHop then
+						hopToNextIsland()
+					end
 				end
 			end)
 		end
