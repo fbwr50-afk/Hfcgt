@@ -1,4 +1,4 @@
--- Auto Chest Teleport V2 - Tránh kẹt 1 chỗ
+-- Auto Chest Teleport V4 - Hỗ trợ Sea 1, Sea 2, Sea 3
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
@@ -7,30 +7,71 @@ local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
 getgenv().AutoChest = true
-local SelectedTeam = "Pirates"
-local TPDelay = 0.45 -- Tăng lên 0.45s để đỡ giật và có thời gian ăn rương
-local CooldownTime = 4 -- Giây: tạm bỏ qua 1 rương sau khi đã TP tới để không lặp lại 1 chỗ
+local SelectedTeam = "Pirates" -- Đổi thành "Marines" nếu thích Hải Quân
+local TPDelay = 0.45
+local CooldownTime = 5
+local IslandHopDelay = 2.2 -- Thời gian chờ cho map & rương tải khi nhảy đảo
 
 local visitedChests = {}
+local islandIndex = 1
+
+-- Tọa độ các đảo theo từng Sea (có thể chỉnh thêm tùy vị trí rương thực tế)
+local SeaCheckpoints = {
+	[2753915549] = { -- Sea 1
+		Vector3.new(-4850, 750, 4350),   -- Pirate Starter / Marine / Jungle
+		Vector3.new(950, 140, 1400),     -- Jungle / Pirate Village
+		Vector3.new(1100, 200, 4500),    -- Desert / Frozen Village
+		Vector3.new(-1600, 200, -3100),  -- Middle Town / Prison / Magma
+		Vector3.new(-4900, 720, -2600),  -- Upper Skylands
+		Vector3.new(5300, 90, 400),      -- Fountain City
+	},
+	[4442272183] = { -- Sea 2
+		Vector3.new(-600, 100, 1000),    -- Kingdom of Rose / Cafe
+		Vector3.new(-2400, 120, -2700),  -- Green Zone / Factory
+		Vector3.new(2500, 120, -700),    -- Hot and Cold
+		Vector3.new(-6500, 120, -1200),  -- Cursed Ship
+		Vector3.new(2900, 150, -3800),   -- Ice Castle / Snow Mountain
+		Vector3.new(-5500, 150, 6000),   -- Forgotten Island / Dark Arena
+	},
+	[7449423635] = { -- Sea 3
+		Vector3.new(-5500, 100, -800),   -- Port Town
+		Vector3.new(5500, 120, 400),     -- Hydra Island
+		Vector3.new(2200, 120, -6800),   -- Great Tree
+		Vector3.new(-12100, 400, -10500),-- Turtle / Mansion
+		Vector3.new(-9500, 150, 6000),   -- Haunted Castle
+		Vector3.new(-13500, 480, -7000), -- Tiki Outpost khu vực
+	},
+}
+
+-- Mặc định dự phòng nếu PlaceId khác
+local DefaultCheckpoints = {
+	Vector3.new(-4850, 750, 4350),
+	Vector3.new(-600, 100, 1000),
+	Vector3.new(-5500, 100, -800),
+}
+
+local function getCurrentCheckpoints()
+	return SeaCheckpoints[game.PlaceId] or DefaultCheckpoints
+end
 
 -- 1. Tự chọn phe khi mới vào game
 task.spawn(function()
-    while not player.Team do
-        pcall(function()
-            local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
-            if commF then
-                commF:InvokeServer("SetTeam", SelectedTeam)
-            end
-        end)
-        task.wait(1)
-    end
+	while not player.Team do
+		pcall(function()
+			local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
+			if commF then
+				commF:InvokeServer("SetTeam", SelectedTeam)
+			end
+		end)
+		task.wait(1)
+	end
 end)
 
 -- 2. Nút UI bật/tắt nổi kéo thả được
 pcall(function()
-    if CoreGui:FindFirstChild("AutoChestTP_UI") then
-        CoreGui:FindFirstChild("AutoChestTP_UI"):Destroy()
-    end
+	if CoreGui:FindFirstChild("AutoChestTP_UI") then
+		CoreGui:FindFirstChild("AutoChestTP_UI"):Destroy()
+	end
 end)
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -39,7 +80,7 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = (gethui and gethui()) or CoreGui
 
 local ToggleBtn = Instance.new("TextButton")
-ToggleBtn.Size = UDim2.new(0, 155, 0, 40)
+ToggleBtn.Size = UDim2.new(0, 170, 0, 40)
 ToggleBtn.Position = UDim2.new(0.05, 0, 0.25, 0)
 ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
 ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -55,114 +96,125 @@ UICorner.CornerRadius = UDim.new(0, 8)
 UICorner.Parent = ToggleBtn
 
 ToggleBtn.MouseButton1Click:Connect(function()
-    getgenv().AutoChest = not getgenv().AutoChest
-    if getgenv().AutoChest then
-        ToggleBtn.Text = "Auto Chest TP: ON"
-        ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
-    else
-        ToggleBtn.Text = "Auto Chest TP: OFF"
-        ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-    end
+	getgenv().AutoChest = not getgenv().AutoChest
+	if getgenv().AutoChest then
+		ToggleBtn.Text = "Auto Chest TP: ON"
+		ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
+	else
+		ToggleBtn.Text = "Auto Chest TP: OFF"
+		ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+	end
 end)
 
 -- 3. Noclip chống kẹt
 RunService.Stepped:Connect(function()
-    if getgenv().AutoChest then
-        local char = player.Character
-        if char then
-            for _, part in ipairs(char:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    part.CanCollide = false
-                end
-            end
-        end
-    end
+	if getgenv().AutoChest then
+		local char = player.Character
+		if char then
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.CanCollide = false
+				end
+			end
+		end
+	end
 end)
 
 local function isChestReady(chest)
-    if not chest or not chest.Parent then return false end
-    if chest:GetAttribute("IsDisabled") then return false end
-    local exp = visitedChests[chest]
-    if exp and os.clock() < exp then
-        return false
-    end
-    return true
+	if not chest or not chest.Parent then return false end
+	if chest:GetAttribute("IsDisabled") then return false end
+	local exp = visitedChests[chest]
+	if exp and os.clock() < exp then
+		return false
+	end
+	return true
 end
 
 local function getChestPosition(chest)
-    if chest:IsA("Model") then
-        return chest:GetPivot().Position
-    elseif chest:IsA("BasePart") then
-        return chest.Position
-    end
-    local part = chest:FindFirstChildWhichIsA("BasePart", true)
-    return part and part.Position
+	if chest:IsA("Model") then
+		return chest:GetPivot().Position
+	elseif chest:IsA("BasePart") then
+		return chest.Position
+	end
+	local part = chest:FindFirstChildWhichIsA("BasePart", true)
+	return part and part.Position
 end
 
--- 4. Quét rương gần nhất (ưu tiên rương khác chỗ hiện tại nếu rương cũ vừa TP)
 local function getNearestChest()
-    local char = player.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return nil end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
 
-    local nearest = nil
-    local minDist = math.huge
+	local nearest = nil
+	local minDist = math.huge
 
-    for _, chest in ipairs(CollectionService:GetTagged("_ChestTagged")) do
-        if isChestReady(chest) then
-            local pos = getChestPosition(chest)
-            if pos then
-                local dist = (root.Position - pos).Magnitude
-                if dist > 4 and dist < minDist then
-                    minDist = dist
-                    nearest = chest
-                end
-            end
-        end
-    end
+	for _, chest in ipairs(CollectionService:GetTagged("_ChestTagged")) do
+		if isChestReady(chest) then
+			local pos = getChestPosition(chest)
+			if pos then
+				local dist = (root.Position - pos).Magnitude
+				if dist > 4 and dist < minDist then
+					minDist = dist
+					nearest = chest
+				end
+			end
+		end
+	end
 
-    if not nearest then
-        for _, obj in ipairs(workspace:GetDescendants()) do
-            if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest") then
-                if obj:FindFirstChild("TouchInterest") and isChestReady(obj) then
-                    local dist = (root.Position - obj.Position).Magnitude
-                    if dist > 4 and dist < minDist then
-                        minDist = dist
-                        nearest = obj
-                    end
-                end
-            end
-        end
-    end
+	if not nearest then
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("BasePart") and string.find(string.lower(obj.Name), "chest") then
+				if obj:FindFirstChild("TouchInterest") and isChestReady(obj) then
+					local dist = (root.Position - obj.Position).Magnitude
+					if dist > 4 and dist < minDist then
+						minDist = dist
+						nearest = obj
+					end
+				end
+			end
+		end
+	end
 
-    return nearest
+	return nearest
 end
 
--- 5. Dịch chuyển tới rương và đánh dấu tạm nghỉ
-local function teleportToChest(chest)
-    local char = player.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root or not chest then return end
+local function tpRootTo(pos)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root or not pos then return end
 
-    local pos = getChestPosition(chest)
-    if not pos then return end
-
-    visitedChests[chest] = os.clock() + CooldownTime
-    root.AssemblyLinearVelocity = Vector3.zero
-    root.AssemblyAngularVelocity = Vector3.zero
-    root.CFrame = CFrame.new(pos + Vector3.new(0, 1.5, 0))
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	root.CFrame = CFrame.new(pos + Vector3.new(0, 2, 0))
 end
 
--- 6. Vòng lặp chính
+local function hopToNextIsland()
+	local list = getCurrentCheckpoints()
+	if islandIndex > #list then
+		islandIndex = 1
+	end
+	local targetPos = list[islandIndex]
+	islandIndex = islandIndex + 1
+	tpRootTo(targetPos)
+	task.wait(IslandHopDelay)
+end
+
+-- 4. Vòng lặp chính
 task.spawn(function()
-    while task.wait(TPDelay) do
-        if getgenv().AutoChest then
-            pcall(function()
-                local chest = getNearestChest()
-                if chest then
-                    teleportToChest(chest)
-                end
-            end)
-        end
-    end
+	while task.wait(TPDelay) do
+		if getgenv().AutoChest then
+			pcall(function()
+				local chest = getNearestChest()
+				if chest then
+					local pos = getChestPosition(chest)
+					if pos then
+						visitedChests[chest] = os.clock() + CooldownTime
+						tpRootTo(pos)
+					end
+				else
+					hopToNextIsland()
+				end
+			end)
+		end
+	end
 end)
