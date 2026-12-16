@@ -1,4 +1,4 @@
--- loihud Auto Chest - Bản làm lại gọn nhẹ, chuyên lụm rương + tự đổi server
+-- loihud Auto Chest V2 - Fix bi giat khi bay lum ruong (Smooth Flight)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -10,15 +10,15 @@ local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
 local Config = {
-	Team = "Pirates",        -- "Pirates" hoặc "Marines"
-	FlySpeed = 420,          -- Tốc độ bay tới rương
-	MaxWaitPerChest = 5,     -- Thời gian tối đa chờ chạm 1 rương
-	HopDelay = 4,            -- Đợi bao nhiêu giây không có rương thì Hop
+	Team = "Pirates",
+	FlySpeed = 420,
+	MaxWaitPerChest = 5,
+	HopDelay = 4,
 }
 
 local Toggles = {
 	AutoChest = true,
-	AutoHop = false,         -- Bật trên menu nếu muốn hết rương tự đổi server
+	AutoHop = false,
 	Noclip = true,
 }
 
@@ -56,15 +56,43 @@ local function updateSpeedLbl()
 	end
 end
 
-local function stopFlight()
+local function ensureBodyVelocity(root)
+	if not root then return nil end
+	local bv = root:FindFirstChild("loihudSmoothBV")
+	if not bv then
+		bv = Instance.new("BodyVelocity")
+		bv.Name = "loihudSmoothBV"
+		bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+		bv.P = 1250
+		bv.Velocity = Vector3.zero
+		bv.Parent = root
+	else
+		bv.Velocity = Vector3.zero
+	end
+	return bv
+end
+
+local function releaseFlightState()
 	if activeTween then
 		pcall(function() activeTween:Cancel() end)
 		activeTween = nil
 	end
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local bv = root and root:FindFirstChild("loihudChestBV")
-	if bv then bv:Destroy() end
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Health > 0 then
+		pcall(function()
+			hum.PlatformStand = false
+		end)
+	end
+	if root then
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end)
+		local bv = root:FindFirstChild("loihudSmoothBV")
+		if bv then bv:Destroy() end
+	end
 end
 
 local function getCommF()
@@ -83,19 +111,37 @@ local function ensureTeam()
 	return LocalPlayer.Team ~= nil
 end
 
--- Noclip xuyên vật cản khi bay lụm rương
+-- Khóa va chạm + giữ nhân vật ổn định mỗi frame khi bay
 RunService.Stepped:Connect(function()
-	if Toggles.Noclip and Toggles.AutoChest and LocalPlayer.Character then
-		for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
-			if part:IsA("BasePart") then
-				part.CanCollide = false
+	local char = LocalPlayer.Character
+	if not char then return end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+
+	if Toggles.AutoChest then
+		if Toggles.Noclip then
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.CanCollide = false
+				end
 			end
+		end
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			local bv = root:FindFirstChild("loihudSmoothBV")
+			if bv then
+				bv.Velocity = Vector3.zero
+			end
+		end
+		if hum and hum.Health > 0 then
+			hum.PlatformStand = true
 		end
 	end
 end)
 
--- Đổi server mới khi hết rương
 local function hopServer()
+	releaseFlightState()
 	setStatus("Hopping Server...", Color3.fromRGB(240, 170, 60))
 	local ok = pcall(function()
 		local url = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
@@ -118,7 +164,6 @@ local function hopServer()
 	end
 end
 
--- Tạo UI loihud đặt trong PlayerGui (dễ hiện nhất trên Arceus X)
 local function buildMenu()
 	local pg = LocalPlayer:WaitForChild("PlayerGui", 10)
 	if not pg then return end
@@ -244,12 +289,11 @@ local function buildMenu()
 	end
 
 	addToggle("AutoChest", "Auto Chest", 1, function(on)
-		if not on then stopFlight() end
+		if not on then releaseFlightState() end
 	end)
 	addToggle("AutoHop", "Auto Hop", 2)
 	addToggle("Noclip", "Noclip", 3)
 
-	-- Chỉnh tốc độ bay
 	local speedRow = Instance.new("Frame")
 	speedRow.Size = UDim2.new(1, 0, 0, 28)
 	speedRow.LayoutOrder = 4
@@ -298,7 +342,6 @@ local function buildMenu()
 		updateSpeedLbl()
 	end)
 
-	-- Nút Hop tay
 	local hopBtn = Instance.new("TextButton")
 	hopBtn.Size = UDim2.new(1, 0, 0, 28)
 	hopBtn.LayoutOrder = 5
@@ -314,7 +357,6 @@ end
 
 pcall(buildMenu)
 
--- Tìm rương gần nhất (ưu tiên _ChestTagged, dự phòng quét TouchInterest)
 local function findNearestChest(root)
 	local bestObj, bestPos, bestDist = nil, nil, math.huge
 
@@ -352,24 +394,23 @@ local function findNearestChest(root)
 	return bestObj, bestPos, bestDist
 end
 
--- Bay tới rương
 local function flyToChest(targetPos)
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return false end
 
-	stopFlight()
+	if activeTween then
+		pcall(function() activeTween:Cancel() end)
+		activeTween = nil
+	end
 
-	local bv = Instance.new("BodyVelocity")
-	bv.Name = "loihudChestBV"
-	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-	bv.Velocity = Vector3.zero
-	bv.Parent = root
+	ensureBodyVelocity(root)
+	hum.PlatformStand = true
 
-	local goal = CFrame.new(targetPos + Vector3.new(0, 1.8, 0))
+	local goal = CFrame.new(targetPos + Vector3.new(0, 1.5, 0))
 	local dist = (root.Position - goal.Position).Magnitude
-	local dur = math.clamp(dist / Config.FlySpeed, 0.05, Config.MaxWaitPerChest)
+	local dur = math.clamp(dist / Config.FlySpeed, 0.04, Config.MaxWaitPerChest)
 
 	local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = goal })
 	activeTween = tw
@@ -377,17 +418,19 @@ local function flyToChest(targetPos)
 
 	local t0 = os.clock()
 	while tw.PlaybackState == Enum.EasingPlaybackState.Playing do
-		if not Toggles.AutoChest or (os.clock() - t0) > (dur + 1) then
+		if not Toggles.AutoChest or (os.clock() - t0) > (dur + 0.8) then
 			break
 		end
-		task.wait(0.05)
+		task.wait(0.03)
 	end
 
-	stopFlight()
+	if activeTween then
+		pcall(function() activeTween:Cancel() end)
+		activeTween = nil
+	end
 	return true
 end
 
--- Vòng lặp chính lụm rương
 task.spawn(function()
 	while true do
 		if Toggles.AutoChest then
@@ -403,14 +446,15 @@ task.spawn(function()
 					return
 				end
 
+				ensureBodyVelocity(root)
+
 				local chestObj, chestPos, dist = findNearestChest(root)
 				if chestPos then
 					noChestSince = nil
 					setStatus("Fly (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
 					flyToChest(chestPos)
 
-					-- Chờ chạm rương nhẹ
-					task.wait(0.18)
+					task.wait(0.06)
 					if not chestObj or not chestObj.Parent or chestObj:GetAttribute("IsDisabled") then
 						collectedCount = collectedCount + 1
 						updateCount()
@@ -423,7 +467,7 @@ task.spawn(function()
 						hopServer()
 						task.wait(3)
 					end
-					task.wait(0.6)
+					task.wait(0.4)
 				end
 			end)
 
@@ -431,9 +475,11 @@ task.spawn(function()
 				setStatus("Err: " .. string.sub(tostring(err), 1, 18), Color3.fromRGB(255, 90, 90))
 			end
 		else
+			releaseFlightState()
 			setStatus("OFF", Color3.fromRGB(235, 100, 100))
+			task.wait(0.2)
 		end
 
-		task.wait(0.12)
+		task.wait(0.04)
 	end
 end)
