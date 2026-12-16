@@ -1,4 +1,4 @@
--- Kaitun Core V2 - Tốc độ đánh nhanh nhất + Auto Equip + Auto Haki
+-- Kaitun V4 - Khung cày Level 1 -> Max + Điều phối Nhiệm vụ ẩn (Secret Quests)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -10,22 +10,34 @@ local player = Players.LocalPlayer
 getgenv().KaitunEnabled = true
 
 local Config = {
-	Team = "Pirates",        -- "Pirates" hoặc "Marines"
-	TweenSpeed = 450,        -- Tốc độ bay tới quái
-	AttackRange = 20,        -- Khoảng cách bắt đầu xả đòn
-	AttackDelay = 0.05,      -- Độ trễ giữa mỗi nhịp đánh (càng nhỏ càng nhanh, 0.05 = rất nhanh)
-	HeightOffset = 11,       -- Độ cao đứng đánh trên quái
-	AutoHaki = true,         -- Tự bật Buso Haki
+	Team = "Pirates",         -- "Pirates" hoặc "Marines"
+	MaxLevel = 2600,          -- Có thể chỉnh lên mức level max hiện tại của game
+	AutoSecretQuest = true,   -- Bật/tắt tự làm nhiệm vụ ẩn khi đủ điều kiện
+	TweenSpeed = 450,
+	AttackRange = 22,
+	AttackDelay = 0.05,
+	HeightOffset = 11,
+	AutoHaki = true,
+}
+
+-- Bảng nhiệm vụ cày cấp mẫu (mở rộng thêm các mốc level qua Sea 1, Sea 2, Sea 3)
+local LevelQuests = {
+	{ Min = 1,  Max = 9,  Quest = "BanditQuest1", Level = 1, Mob = "Bandit",  NpcPos = Vector3.new(1059, 17, 1544) },
+	{ Min = 10, Max = 14, Quest = "JungleQuest",  Level = 1, Mob = "Monkey",  NpcPos = Vector3.new(-1598, 37, 153) },
+	{ Min = 15, Max = 29, Quest = "JungleQuest",  Level = 2, Mob = "Gorilla", NpcPos = Vector3.new(-1598, 37, 153) },
+	-- Bổ sung thêm các mốc level tiếp theo của Sea 1 / Sea 2 / Sea 3 tại đây
 }
 
 local activeTween = nil
 local StatusBtn = nil
 local lastHakiTime = 0
+local lastQuestTime = 0
+local completedSecrets = {}
 
 local function setState(text, color)
 	if StatusBtn then
 		pcall(function()
-			StatusBtn.Text = "Kaitun: " .. text
+			StatusBtn.Text = "Kaitun V4: " .. text
 			if color then
 				StatusBtn.BackgroundColor3 = color
 			end
@@ -46,27 +58,27 @@ local function cancelTween()
 	end
 end
 
--- 1. UI nổi hiển thị trạng thái
+-- 1. UI nổi trạng thái
 local parentGui = (gethui and gethui()) or CoreGui
 pcall(function()
-	if parentGui:FindFirstChild("KaitunCore_UI") then
-		parentGui.KaitunCore_UI:Destroy()
+	if parentGui:FindFirstChild("KaitunV4_UI") then
+		parentGui.KaitunV4_UI:Destroy()
 	end
 end)
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "KaitunCore_UI"
+ScreenGui.Name = "KaitunV4_UI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = parentGui
 
 StatusBtn = Instance.new("TextButton")
-StatusBtn.Size = UDim2.new(0, 215, 0, 42)
+StatusBtn.Size = UDim2.new(0, 235, 0, 42)
 StatusBtn.Position = UDim2.new(0.05, 0, 0.25, 0)
 StatusBtn.BackgroundColor3 = Color3.fromRGB(25, 165, 95)
 StatusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 StatusBtn.Font = Enum.Font.GothamBold
 StatusBtn.TextSize = 13
-StatusBtn.Text = "Kaitun: Fast V2 Ready"
+StatusBtn.Text = "Kaitun V4: ON"
 StatusBtn.Active = true
 StatusBtn.Draggable = true
 StatusBtn.Parent = ScreenGui
@@ -75,14 +87,14 @@ Instance.new("UICorner", StatusBtn).CornerRadius = UDim.new(0, 8)
 StatusBtn.MouseButton1Click:Connect(function()
 	getgenv().KaitunEnabled = not getgenv().KaitunEnabled
 	if getgenv().KaitunEnabled then
-		setState("ON (Fast)", Color3.fromRGB(25, 165, 95))
+		setState("ON", Color3.fromRGB(25, 165, 95))
 	else
 		cancelTween()
 		setState("OFF", Color3.fromRGB(200, 55, 55))
 	end
 end)
 
--- 2. Noclip xuyên vật cản khi chạy
+-- 2. Noclip
 RunService.Stepped:Connect(function()
 	if getgenv().KaitunEnabled and player.Character then
 		for _, part in ipairs(player.Character:GetDescendants()) do
@@ -93,13 +105,30 @@ RunService.Stepped:Connect(function()
 	end
 end)
 
--- 3. Tự chọn phe
+local function getLevel()
+	local stats = player:FindFirstChild("leaderstats")
+	local lvl = stats and (stats:FindFirstChild("Level") or stats:FindFirstChild("Lvl"))
+	return (lvl and tonumber(lvl.Value)) or 1
+end
+
+local function hasTool(toolName)
+	local backpack = player:FindFirstChild("Backpack")
+	local char = player.Character
+	return (backpack and backpack:FindFirstChild(toolName) ~= nil) or (char and char:FindFirstChild(toolName) ~= nil)
+end
+
+local function hasActiveQuest()
+	local gui = player:FindFirstChild("PlayerGui")
+	local main = gui and gui:FindFirstChild("Main")
+	local qFrame = main and main:FindFirstChild("Quest")
+	return qFrame and qFrame.Visible == true
+end
+
 local function ensureTeam()
 	if player.Team then return true end
-	setState("Selecting Team", Color3.fromRGB(220, 150, 20))
+	setState("Select Team", Color3.fromRGB(220, 150, 20))
 	pcall(function()
-		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-		local commF = remotes and remotes:FindFirstChild("CommF_")
+		local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
 		if commF then
 			commF:InvokeServer("SetTeam", Config.Team)
 		end
@@ -108,46 +137,34 @@ local function ensureTeam()
 	return player.Team ~= nil
 end
 
--- 4. Tự bật Haki vũ trang
 local function ensureHaki()
 	if not Config.AutoHaki then return end
 	local char = player.Character
-	if not char then return end
-	if char:FindFirstChild("HasBuso") then return end
+	if not char or char:FindFirstChild("HasBuso") then return end
 	if os.clock() - lastHakiTime < 3 then return end
-
 	lastHakiTime = os.clock()
 	pcall(function()
-		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-		local commF = remotes and remotes:FindFirstChild("CommF_")
+		local commF = ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("CommF_")
 		if commF then
 			commF:InvokeServer("Buso")
 		end
 	end)
 end
 
--- 5. Tự trang bị vũ khí
 local function equipWeapon()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local backpack = player:FindFirstChild("Backpack")
 	if not char or not hum or hum.Health <= 0 or not backpack then return end
-
-	-- Nếu đã cầm Tool trên tay thì giữ nguyên
 	if char:FindFirstChildOfClass("Tool") then return end
-
-	-- Ưu tiên Melee / Sword / Gun đầu tiên trong Backpack
 	for _, item in ipairs(backpack:GetChildren()) do
 		if item:IsA("Tool") then
-			pcall(function()
-				hum:EquipTool(item)
-			end)
+			pcall(function() hum:EquipTool(item) end)
 			break
 		end
 	end
 end
 
--- 6. Bay tới mục tiêu
 local function flyTo(targetPos)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -178,117 +195,4 @@ local function flyTo(targetPos)
 		task.wait(0.05)
 	end
 
-	cancelTween()
-	return true
-end
-
--- 7. Tìm quái sống gần nhất
-local function getNearestEnemy()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local enemiesFolder = workspace:FindFirstChild("Enemies")
-	if not root or not enemiesFolder then return nil, math.huge end
-
-	local nearest, bestDist = nil, math.huge
-	for _, mob in ipairs(enemiesFolder:GetChildren()) do
-		local mRoot = mob:FindFirstChild("HumanoidRootPart")
-		local mHum = mob:FindFirstChildOfClass("Humanoid")
-		if mRoot and mHum and mHum.Health > 0 then
-			local d = (root.Position - mRoot.Position).Magnitude
-			if d < bestDist then
-				bestDist = d
-				nearest = mob
-			end
-		end
-	end
-	return nearest, bestDist
-end
-
--- 8. Thực hiện 1 nhịp đánh nhanh (Activate Tool + Click chuột/màn hình)
-local function performFastHit()
-	local char = player.Character
-	if not char then return end
-
-	local tool = char:FindFirstChildOfClass("Tool")
-	if tool then
-		pcall(function()
-			tool:Activate()
-		end)
-	end
-
-	pcall(function()
-		local cam = workspace.CurrentCamera
-		local x = cam and (cam.ViewportSize.X * 0.5) or 500
-		local y = cam and (cam.ViewportSize.Y * 0.5) or 300
-		VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-		VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
-	end)
-end
-
--- Luồng đánh tốc độ cao chạy độc lập khi đang ở gần quái
-task.spawn(function()
-	while true do
-		if getgenv().KaitunEnabled then
-			local char = player.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			local mob, dist = getNearestEnemy()
-
-			if char and root and hum and hum.Health > 0 and mob and dist <= (Config.AttackRange + 6) then
-				equipWeapon()
-				ensureHaki()
-				performFastHit()
-				task.wait(Config.AttackDelay)
-			else
-				task.wait(0.12)
-			end
-		else
-			task.wait(0.2)
-		end
-	end
-end)
-
--- 9. Vòng lặp di chuyển & bám quái chính
-task.spawn(function()
-	while true do
-		if getgenv().KaitunEnabled then
-			local ok, err = pcall(function()
-				if not ensureTeam() then return end
-
-				local char = player.Character
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				if not root or not hum or hum.Health <= 0 then
-					setState("Respawning...", Color3.fromRGB(210, 130, 25))
-					task.wait(0.5)
-					return
-				end
-
-				local mob, dist = getNearestEnemy()
-				if mob then
-					local mRoot = mob:FindFirstChild("HumanoidRootPart")
-					if mRoot then
-						local combatPos = mRoot.Position + Vector3.new(0, Config.HeightOffset, 0)
-						if dist > Config.AttackRange then
-							setState("Fly -> Target", Color3.fromRGB(0, 145, 230))
-							flyTo(combatPos)
-						else
-							setState("Fast Hit (" .. tostring(Config.AttackDelay) .. "s)", Color3.fromRGB(235, 65, 45))
-							root.CFrame = CFrame.new(combatPos, mRoot.Position)
-						end
-					end
-				else
-					setState("Scanning Mobs", Color3.fromRGB(90, 120, 210))
-				end
-			end)
-
-			if not ok then
-				setState("Err: " .. string.sub(tostring(err), 1, 18), Color3.fromRGB(200, 40, 40))
-			end
-		else
-			setState("OFF", Color3.fromRGB(200, 55, 55))
-		end
-
-		task.wait(0.08)
-	end
-end)
+	cancel
