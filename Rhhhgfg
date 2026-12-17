@@ -1,16 +1,44 @@
--- loihud Fix Lag / FPS Boost (Mobile Friendly)
+-- loihud Kaitun Auto Fruit (Pick + Store + Auto Server Hop)
 local Players = game:GetService("Players")
-local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+local SoundService = game:GetService("SoundService")
 
 local LocalPlayer = Players.LocalPlayer
 
-local Toggles = {
-	FixLag = true,
-	LowGraphics = true,
-	ClearFX = true,
+local Config = {
+	Team = "Pirates",
+	FlyStepFar = 95,
+	FlyStepNear = 25,
+	StepWait = 0.08,
+	MaxFruitDist = 8000,
+	ScanBeforeHop = 6, -- Số giây không thấy trái thì tự nhảy server
+	RemixVolume = 0.6,
+	RemixSoundIds = {
+		"rbxassetid://1845064886",
+		"rbxassetid://1843497734",
+		"rbxassetid://9038641621",
+	},
 }
 
-local statusLabel
+local Toggles = {
+	KaitunFruit = true,
+	AutoStore = true,
+	AutoHop = true,
+	Noclip = true,
+	RemixMusic = true,
+}
+
+local collectedFruits = 0
+local checkedFruitCache = {}
+local noFruitStartTime = os.clock()
+local isHopping = false
+local remixSound = nil
+local currentRemixIdx = 1
+
+local statusLabel, fruitLabel, volLabel
 
 local function setStatus(txt, col)
 	if statusLabel then
@@ -21,82 +49,160 @@ local function setStatus(txt, col)
 	end
 end
 
-local function applyGraphicsBoost()
+local function refreshFruitCount()
+	if fruitLabel then
+		pcall(function()
+			fruitLabel.Text = "Fruit: " .. tostring(collectedFruits)
+		end)
+	end
+end
+
+local function refreshRemixVol()
+	local v = tonumber(Config.RemixVolume) or 0.6
+	if v < 0 then v = 0 end
+	if v > 1 then v = 1 end
+	Config.RemixVolume = math.floor(v * 100 + 0.5) / 100
+	if remixSound then
+		pcall(function()
+			remixSound.Volume = Config.RemixVolume
+		end)
+	end
+	if volLabel then
+		pcall(function()
+			volLabel.Text = "Remix Vol: " .. tostring(math.floor(Config.RemixVolume * 100)) .. "%"
+		end)
+	end
+end
+
+local function playRemixMusic()
+	if not Toggles.RemixMusic or #Config.RemixSoundIds == 0 then
+		if remixSound then
+			pcall(function() remixSound:Stop() end)
+		end
+		return
+	end
+
+	if currentRemixIdx < 1 or currentRemixIdx > #Config.RemixSoundIds then
+		currentRemixIdx = 1
+	end
+
 	pcall(function()
-		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+		if not remixSound or not remixSound.Parent then
+			local old = SoundService:FindFirstChild("loihud_RemixMusic")
+			if old then old:Destroy() end
+			remixSound = Instance.new("Sound")
+			remixSound.Name = "loihud_RemixMusic"
+			remixSound.Looped = true
+			remixSound.Parent = SoundService
+		end
+		remixSound.Volume = Config.RemixVolume
+		remixSound.SoundId = Config.RemixSoundIds[currentRemixIdx]
+		remixSound:Play()
 	end)
+end
+
+local function nextRemixTrack()
+	if #Config.RemixSoundIds == 0 then return end
+	currentRemixIdx = (currentRemixIdx % #Config.RemixSoundIds) + 1
+	playRemixMusic()
+end
+
+local function ensureHover(root)
+	if not root then return end
 	pcall(function()
-		UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualityLevel.QualityLevel1
+		local bv = root:FindFirstChild("loihud_HoverBV")
+		if not bv then
+			bv = Instance.new("BodyVelocity")
+			bv.Name = "loihud_HoverBV"
+			bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+			bv.Parent = root
+		end
+		bv.Velocity = Vector3.zero
 	end)
-	pcall(function()
-		Lighting.GlobalShadows = false
-		Lighting.FogEnd = 9e9
-		Lighting.Brightness = 1.5
-		for _, v in ipairs(Lighting:GetChildren()) do
-			if v:IsA("PostEffect") or v:IsA("Atmosphere") or v:IsA("BloomEffect")
-				or v:IsA("BlurEffect") or v:IsA("ColorCorrectionEffect")
-				or v:IsA("SunRaysEffect") or v:IsA("DepthOfFieldEffect") then
-				v.Enabled = false
+end
+
+local function stopHover()
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root then
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			local bv = root:FindFirstChild("loihud_HoverBV")
+			if bv then bv:Destroy() end
+		end)
+	end
+end
+
+local function storeAllFruits()
+	if not Toggles.AutoStore then return end
+	local r = ReplicatedStorage:FindFirstChild("Remotes")
+	local comm = r and r:FindFirstChild("CommF_")
+	if not comm then return end
+
+	local containers = {
+		LocalPlayer:FindFirstChildOfClass("Backpack"),
+		LocalPlayer.Character,
+	}
+
+	for _, container in ipairs(containers) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if item:IsA("Tool") and string.find(string.lower(item.Name), "fruit", 1, true) then
+					local fruitId = item:GetAttribute("OriginalName") or item.Name
+					pcall(function()
+						comm:InvokeServer("StoreFruit", fruitId, item)
+					end)
+					pcall(function()
+						comm:InvokeServer("StoreFruit", item.Name, item)
+					end)
+				end
+			end
+		end
+	end
+end
+
+local function serverHop()
+	if isHopping then return end
+	isHopping = true
+	setStatus("Hopping Server...", Color3.fromRGB(255, 195, 85))
+
+	local ok = pcall(function()
+		local placeId = game.PlaceId
+		local jobId = game.JobId
+		local url = "https://games.roblox.com/v1/games/" .. tostring(placeId) .. "/servers/Public?sortOrder=Asc&limit=100"
+		local raw = game:HttpGet(url)
+		local data = HttpService:JSONDecode(raw)
+		if data and data.data then
+			for _, srv in ipairs(data.data) do
+				if srv.id ~= jobId and srv.playing < srv.maxPlayers then
+					TeleportService:TeleportToPlaceInstance(placeId, srv.id, LocalPlayer)
+					task.wait(5)
+					break
+				end
 			end
 		end
 	end)
-end
 
-local function cleanPart(obj)
-	if not obj then return end
-	pcall(function()
-		if obj:IsA("BasePart") then
-			obj.Material = Enum.Material.SmoothPlastic
-			obj.CastShadow = false
-		elseif obj:IsA("Decal") or obj:IsA("Texture") then
-			if Toggles.LowGraphics then
-				obj.Transparency = 1
-			end
-		elseif Toggles.ClearFX and (
-			obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")
-			or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles")
-		) then
-			obj.Enabled = false
-		end
-	end)
-end
-
-local function runFixLagOnce()
-	setStatus("Boosting...", Color3.fromRGB(120, 235, 180))
-	if Toggles.LowGraphics then
-		applyGraphicsBoost()
+	if not ok then
+		pcall(function()
+			TeleportService:Teleport(game.PlaceId, LocalPlayer)
+		end)
 	end
-
-	local char = LocalPlayer.Character
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if not Toggles.FixLag then break end
-		-- Giữ lại nhân vật chính để không mất form nhân vật của mày
-		if not char or not obj:IsDescendantOf(char) then
-			cleanPart(obj)
-		end
-	end
-
-	setStatus("FPS Boosted", Color3.fromRGB(110, 240, 170))
+	isHopping = false
 end
-
-workspace.DescendantAdded:Connect(function(obj)
-	if not Toggles.FixLag then return end
-	local char = LocalPlayer.Character
-	if char and obj:IsDescendantOf(char) then return end
-	cleanPart(obj)
-end)
 
 local function buildUI()
 	local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
 	if not pg then return end
 
 	pcall(function()
-		local old = pg:FindFirstChild("loihud_FixLagUI")
+		local old = pg:FindFirstChild("loihud_KaitunFruitUI")
 		if old then old:Destroy() end
 	end)
 
 	local sg = Instance.new("ScreenGui")
-	sg.Name = "loihud_FixLagUI"
+	sg.Name = "loihud_KaitunFruitUI"
 	sg.ResetOnSpawn = false
 	sg.Parent = pg
 
@@ -114,7 +220,7 @@ local function buildUI()
 	miniBtn.Parent = sg
 
 	local box = Instance.new("Frame")
-	box.Size = UDim2.new(0, 210, 0, 182)
+	box.Size = UDim2.new(0, 224, 0, 286)
 	box.Position = UDim2.new(0.03, 0, 0.22, 0)
 	box.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
 	box.BorderSizePixel = 0
@@ -127,7 +233,7 @@ local function buildUI()
 	title.Size = UDim2.new(1, -34, 0, 22)
 	title.Position = UDim2.new(0, 8, 0, 2)
 	title.BackgroundTransparency = 1
-	title.Text = "loihud Fix Lag"
+	title.Text = "loihud Kaitun Fruit"
 	title.TextColor3 = Color3.fromRGB(110, 240, 170)
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
@@ -141,79 +247,4 @@ local function buildUI()
 	xBtn.BorderSizePixel = 0
 	xBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	xBtn.Font = Enum.Font.GothamBold
-	xBtn.TextSize = 12
-	xBtn.Text = "x"
-	xBtn.Parent = box
-	xBtn.MouseButton1Click:Connect(function()
-		box.Visible = false
-	end)
-	miniBtn.MouseButton1Click:Connect(function()
-		box.Visible = not box.Visible
-	end)
-
-	statusLabel = Instance.new("TextLabel")
-	statusLabel.Size = UDim2.new(1, -16, 0, 16)
-	statusLabel.Position = UDim2.new(0, 8, 0, 24)
-	statusLabel.BackgroundTransparency = 1
-	statusLabel.Text = "Status: Ready"
-	statusLabel.TextColor3 = Color3.fromRGB(120, 235, 180)
-	statusLabel.Font = Enum.Font.GothamSemibold
-	statusLabel.TextSize = 11
-	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-	statusLabel.Parent = box
-
-	local function addBtn(key, text, y, cb)
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, -16, 0, 24)
-		b.Position = UDim2.new(0, 8, 0, y)
-		b.BorderSizePixel = 0
-		b.TextColor3 = Color3.fromRGB(255, 255, 255)
-		b.Font = Enum.Font.GothamBold
-		b.TextSize = 11
-		b.Parent = box
-
-		local function paint()
-			local on = Toggles[key]
-			b.Text = text .. ": " .. (on and "ON" or "OFF")
-			b.BackgroundColor3 = on and Color3.fromRGB(24, 155, 95) or Color3.fromRGB(165, 52, 52)
-		end
-
-		paint()
-		b.MouseButton1Click:Connect(function()
-			Toggles[key] = not Toggles[key]
-			paint()
-			if cb then cb(Toggles[key]) end
-		end)
-	end
-
-	addBtn("FixLag", "Fix Lag", 44, function(on)
-		if on then
-			task.spawn(runFixLagOnce)
-		else
-			setStatus("OFF", Color3.fromRGB(235, 100, 100))
-		end
-	end)
-	addBtn("LowGraphics", "Low GFX", 72, function()
-		if Toggles.FixLag then task.spawn(runFixLagOnce) end
-	end)
-	addBtn("ClearFX", "Clear FX", 100, function()
-		if Toggles.FixLag then task.spawn(runFixLagOnce) end
-	end)
-
-	local boostBtn = Instance.new("TextButton")
-	boostBtn.Size = UDim2.new(1, -16, 0, 24)
-	boostBtn.Position = UDim2.new(0, 8, 0, 130)
-	boostBtn.BackgroundColor3 = Color3.fromRGB(65, 110, 200)
-	boostBtn.BorderSizePixel = 0
-	boostBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	boostBtn.Font = Enum.Font.GothamBold
-	boostBtn.TextSize = 12
-	boostBtn.Text = "Boost Now"
-	boostBtn.Parent = box
-	boostBtn.MouseButton1Click:Connect(function()
-		task.spawn(runFixLagOnce)
-	end)
-end
-
-buildUI()
-task.spawn(runFixLagOnce)
+	x
