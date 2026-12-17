@@ -1,5 +1,6 @@
--- loihud Farm Level (Fix Stand Still + Remix Music)
+-- loihud Farm Level (Fast Smooth Fly + Remix Music)
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualInputManager = game:GetService("VirtualInputManager")
@@ -9,11 +10,12 @@ local LocalPlayer = Players.LocalPlayer
 
 local Config = {
 	Team = "Pirates",
-	StepTime = 1.00,
-	FlySpeed = 280,
+	StepTime = 0.45,
+	FlyStepFar = 75,
+	FlyStepNear = 28,
 	FarmHeight = 9.5,
 	AttackDelay = 0.12,
-	MaxMobScanDist = 6000,
+	MaxMobScanDist = 6500,
 	AutoQuest = true,
 	AutoHaki = true,
 	RemixVolume = 0.6,
@@ -78,6 +80,8 @@ local Toggles = {
 	RemixMusic = true,
 }
 
+local activeTween = nil
+local isTweening = false
 local lastAttack = 0
 local lastQuestTry = 0
 local questAcceptedAt = 0
@@ -137,9 +141,9 @@ local function setTarget(txt)
 end
 
 local function refreshTime()
-	local t = tonumber(Config.StepTime) or 1.00
-	if t < 0.20 then t = 0.20 end
-	if t > 5.00 then t = 5.00 end
+	local t = tonumber(Config.StepTime) or 0.45
+	if t < 0.15 then t = 0.15 end
+	if t > 3.00 then t = 3.00 end
 	Config.StepTime = math.floor(t * 100 + 0.5) / 100
 	if timeLabel then
 		pcall(function()
@@ -199,6 +203,11 @@ local function nextRemixTrack()
 end
 
 local function stopMove()
+	isTweening = false
+	if activeTween then
+		pcall(function() activeTween:Cancel() end)
+		activeTween = nil
+	end
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root then
@@ -371,7 +380,7 @@ local function buildUI()
 	timeLabel.Size = UDim2.new(1, -60, 1, 0)
 	timeLabel.Position = UDim2.new(0, 6, 0, 0)
 	timeLabel.BackgroundTransparency = 1
-	timeLabel.Text = "Time: 1.00s"
+	timeLabel.Text = "Time: 0.45s"
 	timeLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 	timeLabel.Font = Enum.Font.GothamBold
 	timeLabel.TextSize = 11
@@ -389,7 +398,7 @@ local function buildUI()
 	minus.Text = "-"
 	minus.Parent = tRow
 	minus.MouseButton1Click:Connect(function()
-		Config.StepTime = Config.StepTime - 0.10
+		Config.StepTime = Config.StepTime - 0.05
 		refreshTime()
 	end)
 
@@ -404,7 +413,7 @@ local function buildUI()
 	plus.Text = "+"
 	plus.Parent = tRow
 	plus.MouseButton1Click:Connect(function()
-		Config.StepTime = Config.StepTime + 0.10
+		Config.StepTime = Config.StepTime + 0.05
 		refreshTime()
 	end)
 
@@ -476,7 +485,7 @@ end
 buildUI()
 playRemixMusic()
 
-RunService.Stepped:Connect(function(_, dt)
+RunService.Stepped:Connect(function()
 	local char = LocalPlayer.Character
 	if not char then return end
 	local root = char:FindFirstChild("HumanoidRootPart")
@@ -528,7 +537,7 @@ local function getQuestForLevel(lv)
 	return QuestTable[#QuestTable]
 end
 
-local function moveStepToward(targetPos, lookAtPos)
+local function flySmoothStep(targetPos, lookAtPos)
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -537,25 +546,40 @@ local function moveStepToward(targetPos, lookAtPos)
 	ensureHover(root)
 	local delta = targetPos - root.Position
 	local dist = delta.Magnitude
-	local cf = lookAtPos and CFrame.lookAt(targetPos, lookAtPos) or CFrame.new(targetPos)
+	local finalCf = lookAtPos and CFrame.lookAt(targetPos, lookAtPos) or CFrame.new(targetPos)
 
-	if dist <= 10 then
+	if dist <= 12 then
+		if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
+		isTweening = false
 		pcall(function()
 			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = cf
+			root.CFrame = finalCf
 		end)
 		return
 	end
 
-	local speedFactor = math.clamp(1.0 / math.max(0.2, Config.StepTime), 0.4, 2.5)
-	local stepDist = math.min(dist, math.max(18, Config.FlySpeed * speedFactor * 0.08))
-	local nextPos = root.Position + (delta.Unit * stepDist)
+	local stepMax = dist > 80 and Config.FlyStepFar or Config.FlyStepNear
+	local stepD = math.min(dist, stepMax)
+	local nextPos = root.Position + (delta.Unit * stepD)
 	local nextCf = lookAtPos and CFrame.lookAt(nextPos, lookAtPos) or CFrame.new(nextPos)
+	local dur = math.max(0.06, Config.StepTime * 0.25)
 
-	pcall(function()
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.CFrame = nextCf
-	end)
+	if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
+	isTweening = true
+	local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = nextCf })
+	activeTween = tw
+	tw:Play()
+
+	local t0 = os.clock()
+	while tw and tw.PlaybackState == Enum.EasingPlaybackState.Playing do
+		if not Toggles.FarmLevel or (os.clock() - t0) > (dur + 0.15) then
+			break
+		end
+		task.wait(0.02)
+	end
+
+	isTweening = false
+	if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
 end
 
 local function equipWeapon()
@@ -654,14 +678,14 @@ task.spawn(function()
 				local qInfo = getQuestForLevel(lv)
 				local preferredMob = qInfo and qInfo.MobName or nil
 
-				if Toggles.AutoQuest and qInfo and (os.clock() - questAcceptedAt) > 12 then
+				if Toggles.AutoQuest and qInfo and (os.clock() - questAcceptedAt) > 10 then
 					local distNpc = (root.Position - qInfo.NpcPos).Magnitude
-					if distNpc > 12 then
+					if distNpc > 14 and distNpc < 2500 then
 						setTarget(qInfo.MobName)
 						setStatus("Go NPC (" .. math.floor(distNpc) .. "m)", Color3.fromRGB(255, 210, 90))
-						moveStepToward(qInfo.NpcPos + Vector3.new(0, 3, 0), qInfo.NpcPos)
+						flySmoothStep(qInfo.NpcPos + Vector3.new(0, 3, 0), qInfo.NpcPos)
 						return
-					elseif (os.clock() - lastQuestTry) >= 1.5 then
+					elseif distNpc <= 14 and (os.clock() - lastQuestTry) >= 1.5 then
 						lastQuestTry = os.clock()
 						questAcceptedAt = os.clock()
 						setStatus("Take Quest...", Color3.fromRGB(120, 235, 180))
@@ -670,6 +694,8 @@ task.spawn(function()
 							local c = r and r:FindFirstChild("CommF_")
 							if c then c:InvokeServer("StartQuest", qInfo.QuestName, qInfo.QuestLv) end
 						end)
+					elseif distNpc >= 2500 then
+						questAcceptedAt = os.clock()
 					end
 				end
 
@@ -681,7 +707,7 @@ task.spawn(function()
 
 					equipWeapon()
 					local abovePos = mobHrp.Position + Vector3.new(0, Config.FarmHeight, 0)
-					moveStepToward(abovePos, mobHrp.Position)
+					flySmoothStep(abovePos, mobHrp.Position)
 
 					if isMobAlive(mob) and (root.Position - mobHrp.Position).Magnitude <= 30 then
 						doAttack()
@@ -690,7 +716,7 @@ task.spawn(function()
 					local distSpot = (root.Position - qInfo.MobPos).Magnitude
 					setTarget(qInfo.MobName)
 					setStatus("Fly Spot (" .. math.floor(distSpot) .. "m)", Color3.fromRGB(240, 190, 75))
-					moveStepToward(qInfo.MobPos + Vector3.new(0, Config.FarmHeight, 0), qInfo.MobPos)
+					flySmoothStep(qInfo.MobPos + Vector3.new(0, Config.FarmHeight, 0), qInfo.MobPos)
 				else
 					setTarget(preferredMob or "None")
 					setStatus("Waiting Mob...", Color3.fromRGB(240, 190, 75))
@@ -704,6 +730,6 @@ task.spawn(function()
 			setStatus("OFF", Color3.fromRGB(235, 100, 100))
 			task.wait(0.2)
 		end
-		task.wait(0.03)
+		task.wait(0.02)
 	end
 end)
