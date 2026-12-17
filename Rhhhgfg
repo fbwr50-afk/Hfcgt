@@ -1,4 +1,4 @@
--- loihud Auto Chest + Remix Music + Teleport Mode
+-- loihud Auto Chest + Remix Music + Fast Teleport Mode
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -14,11 +14,11 @@ local Config = {
 	StepTime = 1.00,
 	SafeMaxSpeed = 290,
 	StepDistance = 175,
-	TpHopStep = 220,
-	MaxChestTime = 8,
+	TpHopStep = 450,         -- Nhích xa hơn mỗi nhịp TP để tới rương nhanh hơn
+	TpDelay = 0.04,          -- Nhịp TP nhanh, mượt
+	MaxChestTime = 3.5,      -- Giới hạn thời gian cho 1 rương để không bị đứng kẹt
 	HopWhenEmpty = 4,
 	RemixVolume = 0.6,
-	-- Thay / them ID audio nhac Remix (rbxassetid://ID) vao danh sach duoi neu can
 	RemixSoundIds = {
 		"rbxassetid://1845064886",
 		"rbxassetid://1843497734",
@@ -30,8 +30,8 @@ local Toggles = {
 	AutoChest = true,
 	AutoHop = true,
 	Noclip = true,
-	TeleportMode = true, -- ON = dịch chuyển tới rương, OFF = bay tween mượt
-	RemixMusic = true,   -- ON = tự bật nhạc Remix khi vào script
+	TeleportMode = true,
+	RemixMusic = true,
 }
 
 local activeTween = nil
@@ -471,7 +471,7 @@ local function moveToChest(targetPos, chestObj)
 
 			local delta = goal - root.Position
 			local dist = delta.Magnitude
-			if dist <= 4 then
+			if dist <= 5 then
 				pcall(function()
 					root.AssemblyLinearVelocity = Vector3.zero
 					root.CFrame = CFrame.new(goal)
@@ -485,7 +485,7 @@ local function moveToChest(targetPos, chestObj)
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.CFrame = CFrame.new(nextPos)
 			end)
-			task.wait(math.max(0.04, Config.StepTime * 0.25))
+			task.wait(Config.TpDelay)
 		end
 		return
 	end
