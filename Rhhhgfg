@@ -1,10 +1,9 @@
--- loihud Auto Chest + Remix Music + Fast Teleport Mode
+-- loihud Auto Farm Level + Remix Music (Blox Fruits)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TeleportService = game:GetService("TeleportService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 local SoundService = game:GetService("SoundService")
 
 local LocalPlayer = Players.LocalPlayer
@@ -14,10 +13,11 @@ local Config = {
 	StepTime = 1.00,
 	SafeMaxSpeed = 290,
 	StepDistance = 175,
-	TpHopStep = 450,         -- Nhích xa hơn mỗi nhịp TP để tới rương nhanh hơn
-	TpDelay = 0.04,          -- Nhịp TP nhanh, mượt
-	MaxChestTime = 3.5,      -- Giới hạn thời gian cho 1 rương để không bị đứng kẹt
-	HopWhenEmpty = 4,
+	FarmHeight = 8.5,
+	AttackDelay = 0.14,
+	MaxMobScanDist = 5000,
+	AutoQuest = true,
+	AutoHaki = true,
 	RemixVolume = 0.6,
 	RemixSoundIds = {
 		"rbxassetid://1845064886",
@@ -26,23 +26,34 @@ local Config = {
 	},
 }
 
+local QuestTable = {
+	{ MinLv = 1, MaxLv = 9, QuestName = "BanditQuest1", QuestLv = 1, MobName = "Bandit", NpcPos = Vector3.new(1060, 16.5, 1547) },
+	{ MinLv = 10, MaxLv = 14, QuestName = "JungleQuest", QuestLv = 1, MobName = "Monkey", NpcPos = Vector3.new(-1598, 35.5, 153) },
+	{ MinLv = 15, MaxLv = 29, QuestName = "JungleQuest", QuestLv = 2, MobName = "Gorilla", NpcPos = Vector3.new(-1598, 35.5, 153) },
+	{ MinLv = 30, MaxLv = 39, QuestName = "BuggyQuest1", QuestLv = 1, MobName = "Pirate", NpcPos = Vector3.new(-1141, 4.8, 3828) },
+	{ MinLv = 40, MaxLv = 59, QuestName = "BuggyQuest1", QuestLv = 2, MobName = "Brute", NpcPos = Vector3.new(-1141, 4.8, 3828) },
+	{ MinLv = 60, MaxLv = 74, QuestName = "DesertQuest", QuestLv = 1, MobName = "Desert Bandit", NpcPos = Vector3.new(894, 6.4, 4390) },
+	{ MinLv = 75, MaxLv = 89, QuestName = "DesertQuest", QuestLv = 2, MobName = "Desert Officer", NpcPos = Vector3.new(894, 6.4, 4390) },
+	{ MinLv = 90, MaxLv = 99, QuestName = "SnowQuest", QuestLv = 1, MobName = "Snow Bandit", NpcPos = Vector3.new(1389, 87.3, -1298) },
+	{ MinLv = 100, MaxLv = 119, QuestName = "SnowQuest", QuestLv = 2, MobName = "Snowman", NpcPos = Vector3.new(1389, 87.3, -1298) },
+}
+
 local Toggles = {
-	AutoChest = true,
-	AutoHop = true,
+	FarmLevel = true,
+	AutoQuest = true,
+	AutoAttack = true,
 	Noclip = true,
-	TeleportMode = true,
 	RemixMusic = true,
 }
 
 local activeTween = nil
-local collectedCount = 0
-local noChestTime = nil
-local skippedOrDone = {}
 local isTweening = false
+local lastAttack = 0
+local lastQuestTry = 0
 local remixSound = nil
 local currentRemixIdx = 1
 
-local statusLabel, countLabel, timeLabel, volLabel
+local statusLabel, lvLabel, targetLabel, timeLabel, volLabel
 
 local function setStatus(txt, col)
 	if statusLabel then
@@ -53,10 +64,43 @@ local function setStatus(txt, col)
 	end
 end
 
-local function refreshCount()
-	if countLabel then
+local function getPlayerLevel()
+	local lv = 1
+	pcall(function()
+		local data = LocalPlayer:FindFirstChild("Data")
+		local levelObj = data and data:FindFirstChild("Level")
+		if levelObj and tonumber(levelObj.Value) then
+			lv = tonumber(levelObj.Value)
+			return
+		end
+		local ls = LocalPlayer:FindFirstChild("leaderstats")
+		if ls then
+			for _, v in ipairs(ls:GetChildren()) do
+				local n = string.lower(v.Name)
+				if (string.find(n, "level", 1, true) or n == "lv") and tonumber(v.Value) then
+					lv = tonumber(v.Value)
+					return
+				end
+			end
+		end
+	end)
+	return lv
+end
+
+local function refreshLevelUI()
+	local lv = getPlayerLevel()
+	if lvLabel then
 		pcall(function()
-			countLabel.Text = "Chest: " .. tostring(collectedCount)
+			lvLabel.Text = "Level: " .. tostring(lv)
+		end)
+	end
+	return lv
+end
+
+local function setTarget(txt)
+	if targetLabel then
+		pcall(function()
+			targetLabel.Text = "Target: " .. tostring(txt)
 		end)
 	end
 end
@@ -139,25 +183,17 @@ local function stopMove()
 	end
 end
 
-local function hopServer()
-	stopMove()
-	setStatus("Hopping...", Color3.fromRGB(240, 175, 65))
-	pcall(function()
-		TeleportService:Teleport(game.PlaceId, LocalPlayer)
-	end)
-end
-
 local function buildUI()
 	local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
 	if not pg then return end
 
 	pcall(function()
-		local old = pg:FindFirstChild("loihud_ChestUI")
+		local old = pg:FindFirstChild("loihud_FarmLvUI")
 		if old then old:Destroy() end
 	end)
 
 	local sg = Instance.new("ScreenGui")
-	sg.Name = "loihud_ChestUI"
+	sg.Name = "loihud_FarmLvUI"
 	sg.ResetOnSpawn = false
 	sg.Parent = pg
 
@@ -175,7 +211,7 @@ local function buildUI()
 	miniBtn.Parent = sg
 
 	local box = Instance.new("Frame")
-	box.Size = UDim2.new(0, 228, 0, 302)
+	box.Size = UDim2.new(0, 232, 0, 316)
 	box.Position = UDim2.new(0.05, 0, 0.20, 0)
 	box.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
 	box.BorderSizePixel = 0
@@ -184,10 +220,10 @@ local function buildUI()
 	box.Parent = sg
 
 	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, -34, 0, 24)
+	title.Size = UDim2.new(1, -34, 0, 22)
 	title.Position = UDim2.new(0, 8, 0, 2)
 	title.BackgroundTransparency = 1
-	title.Text = "loihud Chest + Remix"
+	title.Text = "loihud Farm Level"
 	title.TextColor3 = Color3.fromRGB(110, 240, 170)
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
@@ -212,8 +248,8 @@ local function buildUI()
 	end)
 
 	statusLabel = Instance.new("TextLabel")
-	statusLabel.Size = UDim2.new(1, -16, 0, 18)
-	statusLabel.Position = UDim2.new(0, 8, 0, 26)
+	statusLabel.Size = UDim2.new(1, -16, 0, 16)
+	statusLabel.Position = UDim2.new(0, 8, 0, 24)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Text = "Status: Starting..."
 	statusLabel.TextColor3 = Color3.fromRGB(120, 235, 180)
@@ -222,25 +258,36 @@ local function buildUI()
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 	statusLabel.Parent = box
 
-	countLabel = Instance.new("TextLabel")
-	countLabel.Size = UDim2.new(1, -16, 0, 18)
-	countLabel.Position = UDim2.new(0, 8, 0, 44)
-	countLabel.BackgroundTransparency = 1
-	countLabel.Text = "Chest: 0"
-	countLabel.TextColor3 = Color3.fromRGB(255, 215, 100)
-	countLabel.Font = Enum.Font.GothamBold
-	countLabel.TextSize = 12
-	countLabel.TextXAlignment = Enum.TextXAlignment.Left
-	countLabel.Parent = box
+	lvLabel = Instance.new("TextLabel")
+	lvLabel.Size = UDim2.new(0.45, -8, 0, 16)
+	lvLabel.Position = UDim2.new(0, 8, 0, 40)
+	lvLabel.BackgroundTransparency = 1
+	lvLabel.Text = "Level: 1"
+	lvLabel.TextColor3 = Color3.fromRGB(110, 220, 255)
+	lvLabel.Font = Enum.Font.GothamBold
+	lvLabel.TextSize = 11
+	lvLabel.TextXAlignment = Enum.TextXAlignment.Left
+	lvLabel.Parent = box
+
+	targetLabel = Instance.new("TextLabel")
+	targetLabel.Size = UDim2.new(0.55, -8, 0, 16)
+	targetLabel.Position = UDim2.new(0.45, 0, 0, 40)
+	targetLabel.BackgroundTransparency = 1
+	targetLabel.Text = "Target: None"
+	targetLabel.TextColor3 = Color3.fromRGB(255, 215, 100)
+	targetLabel.Font = Enum.Font.GothamBold
+	targetLabel.TextSize = 11
+	targetLabel.TextXAlignment = Enum.TextXAlignment.Right
+	targetLabel.Parent = box
 
 	local function addBtn(key, text, y, cb)
 		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, -16, 0, 24)
+		b.Size = UDim2.new(1, -16, 0, 23)
 		b.Position = UDim2.new(0, 8, 0, y)
 		b.BorderSizePixel = 0
 		b.TextColor3 = Color3.fromRGB(255, 255, 255)
 		b.Font = Enum.Font.GothamBold
-		b.TextSize = 12
+		b.TextSize = 11
 		b.Parent = box
 
 		local function paint()
@@ -257,19 +304,22 @@ local function buildUI()
 		end)
 	end
 
-	addBtn("AutoChest", "Auto Chest", 66, function(on)
-		if not on then stopMove() end
+	addBtn("FarmLevel", "Farm Level", 60, function(on)
+		if not on then
+			stopMove()
+			setTarget("None")
+		end
 	end)
-	addBtn("TeleportMode", "Teleport Mode", 93)
-	addBtn("AutoHop", "Auto Hop", 120)
-	addBtn("Noclip", "Noclip", 147)
-	addBtn("RemixMusic", "Remix", 174, function()
+	addBtn("AutoQuest", "Auto Quest", 86)
+	addBtn("AutoAttack", "Auto Attack", 112)
+	addBtn("Noclip", "Noclip", 138)
+	addBtn("RemixMusic", "Remix", 164, function()
 		playRemixMusic()
 	end)
 
 	local tRow = Instance.new("Frame")
 	tRow.Size = UDim2.new(1, -16, 0, 24)
-	tRow.Position = UDim2.new(0, 8, 0, 201)
+	tRow.Position = UDim2.new(0, 8, 0, 192)
 	tRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
 	tRow.BorderSizePixel = 0
 	tRow.Parent = box
@@ -317,7 +367,7 @@ local function buildUI()
 
 	local vRow = Instance.new("Frame")
 	vRow.Size = UDim2.new(1, -16, 0, 24)
-	vRow.Position = UDim2.new(0, 8, 0, 228)
+	vRow.Position = UDim2.new(0, 8, 0, 221)
 	vRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
 	vRow.BorderSizePixel = 0
 	vRow.Parent = box
@@ -364,31 +414,20 @@ local function buildUI()
 	end)
 
 	local nextBtn = Instance.new("TextButton")
-	nextBtn.Size = UDim2.new(0.48, -10, 0, 24)
-	nextBtn.Position = UDim2.new(0, 8, 0, 258)
+	nextBtn.Size = UDim2.new(1, -16, 0, 24)
+	nextBtn.Position = UDim2.new(0, 8, 0, 252)
 	nextBtn.BackgroundColor3 = Color3.fromRGB(120, 55, 180)
 	nextBtn.BorderSizePixel = 0
 	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	nextBtn.Font = Enum.Font.GothamBold
-	nextBtn.TextSize = 11
+	nextBtn.TextSize = 12
 	nextBtn.Text = "Next Remix"
 	nextBtn.Parent = box
 	nextBtn.MouseButton1Click:Connect(nextRemixTrack)
 
-	local hopNow = Instance.new("TextButton")
-	hopNow.Size = UDim2.new(0.48, -10, 0, 24)
-	hopNow.Position = UDim2.new(0.52, 2, 0, 258)
-	hopNow.BackgroundColor3 = Color3.fromRGB(180, 115, 30)
-	hopNow.BorderSizePixel = 0
-	hopNow.TextColor3 = Color3.fromRGB(255, 255, 255)
-	hopNow.Font = Enum.Font.GothamBold
-	hopNow.TextSize = 11
-	hopNow.Text = "Hop Server"
-	hopNow.Parent = box
-	hopNow.MouseButton1Click:Connect(hopServer)
-
 	refreshTime()
 	refreshRemixVol()
+	refreshLevelUI()
 end
 
 buildUI()
@@ -398,7 +437,7 @@ RunService.Stepped:Connect(function()
 	local char = LocalPlayer.Character
 	if not char then return end
 	local root = char:FindFirstChild("HumanoidRootPart")
-	if Toggles.AutoChest then
+	if Toggles.FarmLevel then
 		if Toggles.Noclip then
 			for _, p in ipairs(char:GetDescendants()) do
 				if p:IsA("BasePart") then p.CanCollide = false end
@@ -425,140 +464,236 @@ local function ensureTeam()
 	return LocalPlayer.Team ~= nil
 end
 
-local function isChestOk(obj)
-	if not obj or not obj.Parent or skippedOrDone[obj] then return false end
-	if obj:GetAttribute("IsDisabled") then return false end
-	return true
+local function ensureHaki()
+	if not Config.AutoHaki then return end
+	local char = LocalPlayer.Character
+	if char and not char:FindFirstChild("HasBuso") then
+		pcall(function()
+			local r = ReplicatedStorage:FindFirstChild("Remotes")
+			local c = r and r:FindFirstChild("CommF_")
+			if c then c:InvokeServer("Buso") end
+		end)
+	end
 end
 
-local function findChest(root)
-	local bObj, bPos, bDist = nil, nil, math.huge
-	for _, c in ipairs(CollectionService:GetTagged("_ChestTagged")) do
-		if isChestOk(c) then
-			local cf = c:IsA("Model") and c:GetPivot() or (c:IsA("BasePart") and c.CFrame)
-			if cf then
-				local d = (root.Position - cf.Position).Magnitude
-				if d < bDist then bDist, bObj, bPos = d, c, cf.Position end
-			end
+local function getQuestForLevel(lv)
+	for _, q in ipairs(QuestTable) do
+		if lv >= q.MinLv and lv <= q.MaxLv then
+			return q
 		end
 	end
-	if bPos then return bObj, bPos, bDist end
-
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and obj:FindFirstChild("TouchInterest") and isChestOk(obj) then
-			if string.find(string.lower(obj.Name), "chest", 1, true) then
-				local d = (root.Position - obj.Position).Magnitude
-				if d < bDist then bDist, bObj, bPos = d, obj, obj.Position end
-			end
-		end
-	end
-	return bObj, bPos, bDist
+	return nil
 end
 
-local function moveToChest(targetPos, chestObj)
+local function hasActiveQuest()
+	local found = false
+	pcall(function()
+		local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		local main = pg and pg:FindFirstChild("Main")
+		local qFrame = main and main:FindFirstChild("Quest")
+		if qFrame and qFrame.Visible then
+			found = true
+		end
+	end)
+	return found
+end
+
+local function flyToPos(targetPos, lookAtPos)
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return end
 
-	local goal = targetPos + Vector3.new(0, 0.5, 0)
-	local startT = os.clock()
+	local delta = targetPos - root.Position
+	local dist = delta.Magnitude
+	local goalCf = lookAtPos and CFrame.lookAt(targetPos, lookAtPos) or CFrame.new(targetPos)
 
-	if Toggles.TeleportMode then
-		while Toggles.AutoChest and root.Parent and hum.Health > 0 do
-			if chestObj and not isChestOk(chestObj) then break end
-			if (os.clock() - startT) > Config.MaxChestTime then break end
-
-			local delta = goal - root.Position
-			local dist = delta.Magnitude
-			if dist <= 5 then
-				pcall(function()
-					root.AssemblyLinearVelocity = Vector3.zero
-					root.CFrame = CFrame.new(goal)
-				end)
-				break
-			end
-
-			local stepD = math.min(dist, Config.TpHopStep)
-			local nextPos = root.Position + (delta.Unit * stepD)
-			pcall(function()
-				root.AssemblyLinearVelocity = Vector3.zero
-				root.CFrame = CFrame.new(nextPos)
-			end)
-			task.wait(Config.TpDelay)
-		end
+	if dist <= 12 then
+		if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
+		isTweening = false
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = goalCf
+		end)
 		return
 	end
 
-	while Toggles.AutoChest and root.Parent and hum.Health > 0 do
-		if chestObj and not isChestOk(chestObj) then break end
-		if (os.clock() - startT) > Config.MaxChestTime then break end
+	local maxS = math.min(Config.StepDistance, Config.SafeMaxSpeed * Config.StepTime)
+	local stepD = math.min(dist, math.max(1, maxS))
+	local nextPos = root.Position + (delta.Unit * stepD)
+	local nextCf = lookAtPos and CFrame.lookAt(nextPos, lookAtPos) or CFrame.new(nextPos)
+	local dur = math.max(0.05, Config.StepTime)
 
-		local delta = goal - root.Position
-		local dist = delta.Magnitude
-		if dist <= 3.5 then
-			pcall(function() root.CFrame = CFrame.new(goal) end)
+	if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
+	isTweening = true
+	local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = nextCf })
+	activeTween = tw
+	tw:Play()
+
+	local s0 = os.clock()
+	while tw and tw.PlaybackState == Enum.EasingPlaybackState.Playing do
+		if not Toggles.FarmLevel or (os.clock() - s0) > (dur + 0.35) then
 			break
 		end
-
-		local maxS = math.min(Config.StepDistance, Config.SafeMaxSpeed * Config.StepTime)
-		local stepD = math.min(dist, math.max(1, maxS))
-		local nextPos = root.Position + (delta.Unit * stepD)
-		local dur = math.max(0.05, Config.StepTime)
-
-		if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
-		isTweening = true
-		local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(nextPos) })
-		activeTween = tw
-		tw:Play()
-
-		local s0 = os.clock()
-		while tw and tw.PlaybackState == Enum.EasingPlaybackState.Playing do
-			if not Toggles.AutoChest or (os.clock() - s0) > (dur + 0.4) then break end
-			if chestObj and not isChestOk(chestObj) then break end
-			task.wait(0.03)
-		end
-
-		isTweening = false
-		if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
+		task.wait(0.03)
 	end
+
+	isTweening = false
+	if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
+end
+
+local function takeQuest(qInfo)
+	if not qInfo then return end
+	if (os.clock() - lastQuestTry) < 1.5 then return end
+
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+
+	local distNpc = (root.Position - qInfo.NpcPos).Magnitude
+	if distNpc > 12 then
+		setStatus("Go Quest (" .. math.floor(distNpc) .. "m)", Color3.fromRGB(255, 210, 90))
+		flyToPos(qInfo.NpcPos + Vector3.new(0, 3, 0), qInfo.NpcPos)
+		return
+	end
+
+	lastQuestTry = os.clock()
+	setStatus("Taking Quest...", Color3.fromRGB(120, 235, 180))
+	pcall(function()
+		local r = ReplicatedStorage:FindFirstChild("Remotes")
+		local c = r and r:FindFirstChild("CommF_")
+		if c then
+			c:InvokeServer("StartQuest", qInfo.QuestName, qInfo.QuestLv)
+		end
+	end)
+	task.wait(0.3)
+end
+
+local function equipWeapon()
+	local char = LocalPlayer.Character
+	local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+	if not char or not bp then return end
+
+	if char:FindFirstChildOfClass("Tool") then return end
+	for _, tool in ipairs(bp:GetChildren()) do
+		if tool:IsA("Tool") then
+			pcall(function() tool.Parent = char end)
+			break
+		end
+	end
+end
+
+local function doAttack()
+	if not Toggles.AutoAttack then return end
+	if (os.clock() - lastAttack) < Config.AttackDelay then return end
+	lastAttack = os.clock()
+
+	local char = LocalPlayer.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if tool then
+		pcall(function() tool:Activate() end)
+	end
+
+	pcall(function()
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(800, 450)
+		local x = vp.X * 0.75
+		local y = vp.Y * 0.65
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
+		task.wait(0.02)
+		VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
+	end)
+end
+
+local function isMobAlive(mob)
+	if not mob or not mob.Parent then return false end
+	local hum = mob:FindFirstChildOfClass("Humanoid")
+	local hrp = mob:FindFirstChild("HumanoidRootPart")
+	return hum and hrp and hum.Health > 0
+end
+
+local function findTargetMob(root, preferredName)
+	local enemies = workspace:FindFirstChild("Enemies")
+	if not enemies then return nil, nil, math.huge end
+
+	local bestMob, bestHrp, bestDist = nil, nil, math.huge
+	for _, mob in ipairs(enemies:GetChildren()) do
+		if isMobAlive(mob) then
+			if not preferredName or string.lower(mob.Name) == string.lower(preferredName) then
+				local hrp = mob:FindFirstChild("HumanoidRootPart")
+				local d = (root.Position - hrp.Position).Magnitude
+				if d < bestDist and d < Config.MaxMobScanDist then
+					bestDist = d
+					bestMob = mob
+					bestHrp = hrp
+				end
+			end
+		end
+	end
+
+	if not bestMob and preferredName then
+		for _, mob in ipairs(enemies:GetChildren()) do
+			if isMobAlive(mob) then
+				local hrp = mob:FindFirstChild("HumanoidRootPart")
+				local d = (root.Position - hrp.Position).Magnitude
+				if d < bestDist and d < Config.MaxMobScanDist then
+					bestDist = d
+					bestMob = mob
+					bestHrp = hrp
+				end
+			end
+		end
+	end
+
+	return bestMob, bestHrp, bestDist
 end
 
 task.spawn(function()
 	while true do
-		if Toggles.AutoChest then
+		if Toggles.FarmLevel then
 			local ok, err = pcall(function()
 				if not ensureTeam() then return end
+
+				local lv = refreshLevelUI()
 				local char = LocalPlayer.Character
 				local root = char and char:FindFirstChild("HumanoidRootPart")
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				if not root or not hum or hum.Health <= 0 then
 					setStatus("Respawning...", Color3.fromRGB(235, 165, 60))
+					setTarget("None")
 					task.wait(0.5)
 					return
 				end
 
-				local obj, pos, dist = findChest(root)
-				if pos then
-					noChestTime = nil
-					local modeTag = Toggles.TeleportMode and "TP" or ("Fly " .. string.format("%.2f", Config.StepTime) .. "s")
-					setStatus(modeTag .. " (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
-					moveToChest(pos, obj)
-					task.wait(0.05)
-					if not obj or not obj.Parent or obj:GetAttribute("IsDisabled") then
-						collectedCount = collectedCount + 1
-						refreshCount()
+				ensureHaki()
+
+				local qInfo = getQuestForLevel(lv)
+				local preferredMob = qInfo and qInfo.MobName or nil
+
+				if Toggles.AutoQuest and qInfo and not hasActiveQuest() then
+					setTarget(qInfo.MobName)
+					takeQuest(qInfo)
+					return
+				end
+
+				local mob, mobHrp, dist = findTargetMob(root, preferredMob)
+				if mob and mobHrp then
+					local hp = math.floor(mob:FindFirstChildOfClass("Humanoid").Health)
+					setTarget(mob.Name .. " [" .. hp .. "]")
+					setStatus("FarmLv (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
+
+					equipWeapon()
+					local abovePos = mobHrp.Position + Vector3.new(0, Config.FarmHeight, 0)
+					flyToPos(abovePos, mobHrp.Position)
+
+					if isMobAlive(mob) and (root.Position - mobHrp.Position).Magnitude <= 28 then
+						doAttack()
 					end
-					if obj then skippedOrDone[obj] = true end
 				else
-					setStatus("Server Cleared!", Color3.fromRGB(240, 190, 75))
-					if not noChestTime then
-						noChestTime = os.clock()
-					elseif Toggles.AutoHop and (os.clock() - noChestTime >= Config.HopWhenEmpty) then
-						hopServer()
-						task.wait(3)
-					end
-					task.wait(0.35)
+					setTarget(preferredMob or "None")
+					setStatus("Waiting Mob...", Color3.fromRGB(240, 190, 75))
+					task.wait(0.4)
 				end
 			end)
 			if not ok then
