@@ -1,91 +1,16 @@
--- loihud Farm Level (Direct Step + Remix Music)
+-- loihud Fix Lag / FPS Boost (Mobile Friendly)
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local VirtualInputManager = game:GetService("VirtualInputManager")
-local SoundService = game:GetService("SoundService")
+local Lighting = game:GetService("Lighting")
 
 local LocalPlayer = Players.LocalPlayer
 
-local Config = {
-	Team = "Pirates",
-	StepTime = 0.25,
-	FlyStepFar = 95,
-	FlyStepNear = 30,
-	FarmHeight = 9.5,
-	AttackDelay = 0.12,
-	MaxMobScanDist = 7000,
-	AutoQuest = true,
-	AutoHaki = true,
-	RemixVolume = 0.6,
-	RemixSoundIds = {
-		"rbxassetid://1845064886",
-		"rbxassetid://1843497734",
-		"rbxassetid://9038641621",
-	},
-}
-
-local QuestTable = {
-	{ MinLv = 1, MaxLv = 9, QuestName = "BanditQuest1", QuestLv = 1, MobName = "Bandit", NpcPos = Vector3.new(1060, 16.5, 1547), MobPos = Vector3.new(1145, 17, 1630) },
-	{ MinLv = 10, MaxLv = 14, QuestName = "JungleQuest", QuestLv = 1, MobName = "Monkey", NpcPos = Vector3.new(-1598, 35.5, 153), MobPos = Vector3.new(-1490, 23, 120) },
-	{ MinLv = 15, MaxLv = 29, QuestName = "JungleQuest", QuestLv = 2, MobName = "Gorilla", NpcPos = Vector3.new(-1598, 35.5, 153), MobPos = Vector3.new(-1235, 6, -485) },
-	{ MinLv = 30, MaxLv = 39, QuestName = "BuggyQuest1", QuestLv = 1, MobName = "Pirate", NpcPos = Vector3.new(-1141, 4.8, 3828), MobPos = Vector3.new(-1210, 4.8, 3920) },
-	{ MinLv = 40, MaxLv = 59, QuestName = "BuggyQuest1", QuestLv = 2, MobName = "Brute", NpcPos = Vector3.new(-1141, 4.8, 3828), MobPos = Vector3.new(-1145, 15, 4295) },
-	{ MinLv = 60, MaxLv = 74, QuestName = "DesertQuest", QuestLv = 1, MobName = "Desert Bandit", NpcPos = Vector3.new(894, 6.4, 4390), MobPos = Vector3.new(930, 6.5, 4485) },
-	{ MinLv = 75, MaxLv = 89, QuestName = "DesertQuest", QuestLv = 2, MobName = "Desert Officer", NpcPos = Vector3.new(894, 6.4, 4390), MobPos = Vector3.new(1570, 4.7, 4375) },
-	{ MinLv = 90, MaxLv = 99, QuestName = "SnowQuest", QuestLv = 1, MobName = "Snow Bandit", NpcPos = Vector3.new(1389, 87.3, -1298), MobPos = Vector3.new(1350, 87, -1395) },
-	{ MinLv = 100, MaxLv = 119, QuestName = "SnowQuest", QuestLv = 2, MobName = "Snowman", NpcPos = Vector3.new(1389, 87.3, -1298), MobPos = Vector3.new(1205, 105, -1440) },
-	{ MinLv = 120, MaxLv = 149, QuestName = "MarineQuest2", QuestLv = 1, MobName = "Chief Petty Officer", NpcPos = Vector3.new(-5039, 27.4, 4324), MobPos = Vector3.new(-4880, 22, 4285) },
-	{ MinLv = 150, MaxLv = 174, QuestName = "SkyQuest", QuestLv = 1, MobName = "Sky Bandit", NpcPos = Vector3.new(-4839, 716.4, -2619), MobPos = Vector3.new(-4955, 295, -2890) },
-	{ MinLv = 175, MaxLv = 199, QuestName = "SkyQuest", QuestLv = 2, MobName = "Dark Master", NpcPos = Vector3.new(-4839, 716.4, -2619), MobPos = Vector3.new(-5250, 390, -2270) },
-	{ MinLv = 200, MaxLv = 249, QuestName = "PrisonQuest", QuestLv = 1, MobName = "Prisoner", NpcPos = Vector3.new(4854, 5.7, 740), MobPos = Vector3.new(4875, 5.7, 415) },
-	{ MinLv = 250, MaxLv = 299, QuestName = "PrisonQuest", QuestLv = 2, MobName = "Dangerous Prisoner", NpcPos = Vector3.new(4854, 5.7, 740), MobPos = Vector3.new(5655, 85, 865) },
-	{ MinLv = 300, MaxLv = 324, QuestName = "ColosseumQuest", QuestLv = 1, MobName = "Toga Warrior", NpcPos = Vector3.new(-1580, 6.4, -2986), MobPos = Vector3.new(-1820, 8, -2745) },
-	{ MinLv = 325, MaxLv = 374, QuestName = "ColosseumQuest", QuestLv = 2, MobName = "Gladiator", NpcPos = Vector3.new(-1580, 6.4, -2986), MobPos = Vector3.new(-1190, 120, -3150) },
-	{ MinLv = 375, MaxLv = 399, QuestName = "MagmaQuest", QuestLv = 1, MobName = "Military Soldier", NpcPos = Vector3.new(-5313, 12.3, 8515), MobPos = Vector3.new(-5410, 11, 8450) },
-	{ MinLv = 400, MaxLv = 449, QuestName = "MagmaQuest", QuestLv = 2, MobName = "Military Spy", NpcPos = Vector3.new(-5313, 12.3, 8515), MobPos = Vector3.new(-5815, 84, 8820) },
-	{ MinLv = 450, MaxLv = 474, QuestName = "FishmanQuest", QuestLv = 1, MobName = "Fishman Warrior", NpcPos = Vector3.new(61122, 18.5, 1569), MobPos = Vector3.new(60880, 18.5, 1540) },
-	{ MinLv = 475, MaxLv = 524, QuestName = "FishmanQuest", QuestLv = 2, MobName = "Fishman Commando", NpcPos = Vector3.new(61122, 18.5, 1569), MobPos = Vector3.new(61920, 55, 1480) },
-	{ MinLv = 525, MaxLv = 549, QuestName = "SkyExp1Quest", QuestLv = 1, MobName = "God's Guard", NpcPos = Vector3.new(-4721, 845.3, -1953), MobPos = Vector3.new(-4720, 845, -1950) },
-	{ MinLv = 550, MaxLv = 624, QuestName = "SkyExp1Quest", QuestLv = 2, MobName = "Shanda", NpcPos = Vector3.new(-7859, 5544.2, -381), MobPos = Vector3.new(-7680, 5565, -500) },
-	{ MinLv = 625, MaxLv = 649, QuestName = "SkyExp2Quest", QuestLv = 1, MobName = "Royal Squad", NpcPos = Vector3.new(-7906, 5635.9, -1413), MobPos = Vector3.new(-7625, 5608, -1460) },
-	{ MinLv = 650, MaxLv = 699, QuestName = "SkyExp2Quest", QuestLv = 2, MobName = "Royal Soldier", NpcPos = Vector3.new(-7906, 5635.9, -1413), MobPos = Vector3.new(-7855, 5605, -1710) },
-
-	-- Sea 2
-	{ MinLv = 700, MaxLv = 724, QuestName = "Area1Quest", QuestLv = 1, MobName = "Raider", NpcPos = Vector3.new(-427, 73, 1836), MobPos = Vector3.new(-740, 39, 2320) },
-	{ MinLv = 725, MaxLv = 774, QuestName = "Area1Quest", QuestLv = 2, MobName = "Mercenary", NpcPos = Vector3.new(-427, 73, 1836), MobPos = Vector3.new(-975, 73, 1420) },
-	{ MinLv = 775, MaxLv = 799, QuestName = "Area2Quest", QuestLv = 1, MobName = "Swan Pirate", NpcPos = Vector3.new(635, 73, 918), MobPos = Vector3.new(1065, 112, 1290) },
-	{ MinLv = 800, MaxLv = 874, QuestName = "Area2Quest", QuestLv = 2, MobName = "Factory Staff", NpcPos = Vector3.new(635, 73, 918), MobPos = Vector3.new(385, 73, -155) },
-	{ MinLv = 875, MaxLv = 924, QuestName = "MarineQuest3", QuestLv = 1, MobName = "Marine Lieutenant", NpcPos = Vector3.new(-2441, 73, -3217), MobPos = Vector3.new(-2910, 73, -2965) },
-	{ MinLv = 925, MaxLv = 949, QuestName = "MarineQuest3", QuestLv = 2, MobName = "Marine Captain", NpcPos = Vector3.new(-2441, 73, -3217), MobPos = Vector3.new(-1860, 73, -3320) },
-	{ MinLv = 950, MaxLv = 974, QuestName = "ZombieQuest", QuestLv = 1, MobName = "Zombie", NpcPos = Vector3.new(-5497, 48, -795), MobPos = Vector3.new(-5650, 48, -720) },
-	{ MinLv = 975, MaxLv = 999, QuestName = "ZombieQuest", QuestLv = 2, MobName = "Vampire", NpcPos = Vector3.new(-5497, 48, -795), MobPos = Vector3.new(-6035, 7, -1315) },
-	{ MinLv = 1000, MaxLv = 1049, QuestName = "ForgottenQuest", QuestLv = 1, MobName = "Water Fighter", NpcPos = Vector3.new(-3054, 236, -10147), MobPos = Vector3.new(-3350, 290, -10420) },
-	{ MinLv = 1050, MaxLv = 1099, QuestName = "FrostQuest", QuestLv = 1, MobName = "Winter Warrior", NpcPos = Vector3.new(1316, 130, -1324), MobPos = Vector3.new(1150, 130, -1320) },
-	{ MinLv = 1100, MaxLv = 1174, QuestName = "FrostQuest", QuestLv = 2, MobName = "Snow Lurker", NpcPos = Vector3.new(1316, 130, -1324), MobPos = Vector3.new(550, 400, -5370) },
-	{ MinLv = 1175, MaxLv = 1499, QuestName = "IceAdmiralQuest", QuestLv = 2, MobName = "Ice Admiral", NpcPos = Vector3.new(5539, 314, -5637), MobPos = Vector3.new(5670, 125, -6030) },
-
-	-- Sea 3 / Max
-	{ MinLv = 1500, MaxLv = 1574, QuestName = "PiratePortQuest", QuestLv = 1, MobName = "Pirate Millionaire", NpcPos = Vector3.new(-290, 44, 5580), MobPos = Vector3.new(-420, 44, 5535) },
-	{ MinLv = 1575, MaxLv = 1624, QuestName = "PiratePortQuest", QuestLv = 2, MobName = "Pistol Billionaire", NpcPos = Vector3.new(-290, 44, 5580), MobPos = Vector3.new(-340, 75, 5970) },
-	{ MinLv = 1625, MaxLv = 9999, QuestName = "AmazonQuest", QuestLv = 1, MobName = "Dragon Crew Warrior", NpcPos = Vector3.new(5833, 52, -1105), MobPos = Vector3.new(6300, 52, -1210) },
-}
-
 local Toggles = {
-	FarmLevel = true,
-	AutoQuest = true,
-	AutoAttack = true,
-	Noclip = true,
-	RemixMusic = true,
+	FixLag = true,
+	LowGraphics = true,
+	ClearFX = true,
 }
 
-local lastAttack = 0
-local lastQuestTry = 0
-local questAcceptedAt = 0
-local remixSound = nil
-local currentRemixIdx = 1
-
-local statusLabel, lvLabel, targetLabel, timeLabel, volLabel
+local statusLabel
 
 local function setStatus(txt, col)
 	if statusLabel then
@@ -96,147 +21,82 @@ local function setStatus(txt, col)
 	end
 end
 
-local function getPlayerLevel()
-	local lv = 1
+local function applyGraphicsBoost()
 	pcall(function()
-		local data = LocalPlayer:FindFirstChild("Data")
-		local levelObj = data and data:FindFirstChild("Level")
-		if levelObj and tonumber(levelObj.Value) then
-			lv = tonumber(levelObj.Value)
-			return
-		end
-		local ls = LocalPlayer:FindFirstChild("leaderstats")
-		if ls then
-			for _, v in ipairs(ls:GetChildren()) do
-				local n = string.lower(v.Name)
-				if (string.find(n, "level", 1, true) or n == "lv") and tonumber(v.Value) then
-					lv = tonumber(v.Value)
-					return
-				end
+		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+	end)
+	pcall(function()
+		UserSettings():GetService("UserGameSettings").SavedQualityLevel = Enum.SavedQualityLevel.QualityLevel1
+	end)
+	pcall(function()
+		Lighting.GlobalShadows = false
+		Lighting.FogEnd = 9e9
+		Lighting.Brightness = 1.5
+		for _, v in ipairs(Lighting:GetChildren()) do
+			if v:IsA("PostEffect") or v:IsA("Atmosphere") or v:IsA("BloomEffect")
+				or v:IsA("BlurEffect") or v:IsA("ColorCorrectionEffect")
+				or v:IsA("SunRaysEffect") or v:IsA("DepthOfFieldEffect") then
+				v.Enabled = false
 			end
 		end
 	end)
-	return lv
 end
 
-local function refreshLevelUI()
-	local lv = getPlayerLevel()
-	if lvLabel then
-		pcall(function()
-			lvLabel.Text = "Lv: " .. tostring(lv)
-		end)
-	end
-	return lv
-end
-
-local function setTarget(txt)
-	if targetLabel then
-		pcall(function()
-			targetLabel.Text = "Target: " .. tostring(txt)
-		end)
-	end
-end
-
-local function refreshTime()
-	local t = tonumber(Config.StepTime) or 0.25
-	if t < 0.08 then t = 0.08 end
-	if t > 2.00 then t = 2.00 end
-	Config.StepTime = math.floor(t * 100 + 0.5) / 100
-	if timeLabel then
-		pcall(function()
-			timeLabel.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
-		end)
-	end
-end
-
-local function refreshRemixVol()
-	local v = tonumber(Config.RemixVolume) or 0.6
-	if v < 0 then v = 0 end
-	if v > 1 then v = 1 end
-	Config.RemixVolume = math.floor(v * 100 + 0.5) / 100
-	if remixSound then
-		pcall(function()
-			remixSound.Volume = Config.RemixVolume
-		end)
-	end
-	if volLabel then
-		pcall(function()
-			volLabel.Text = "Remix Vol: " .. tostring(math.floor(Config.RemixVolume * 100)) .. "%"
-		end)
-	end
-end
-
-local function playRemixMusic()
-	if not Toggles.RemixMusic or #Config.RemixSoundIds == 0 then
-		if remixSound then
-			pcall(function() remixSound:Stop() end)
-		end
-		return
-	end
-
-	if currentRemixIdx < 1 or currentRemixIdx > #Config.RemixSoundIds then
-		currentRemixIdx = 1
-	end
-
+local function cleanPart(obj)
+	if not obj then return end
 	pcall(function()
-		if not remixSound or not remixSound.Parent then
-			local old = SoundService:FindFirstChild("loihud_RemixMusic")
-			if old then old:Destroy() end
-			remixSound = Instance.new("Sound")
-			remixSound.Name = "loihud_RemixMusic"
-			remixSound.Looped = true
-			remixSound.Parent = SoundService
+		if obj:IsA("BasePart") then
+			obj.Material = Enum.Material.SmoothPlastic
+			obj.CastShadow = false
+		elseif obj:IsA("Decal") or obj:IsA("Texture") then
+			if Toggles.LowGraphics then
+				obj.Transparency = 1
+			end
+		elseif Toggles.ClearFX and (
+			obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")
+			or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles")
+		) then
+			obj.Enabled = false
 		end
-		remixSound.Volume = Config.RemixVolume
-		remixSound.SoundId = Config.RemixSoundIds[currentRemixIdx]
-		remixSound:Play()
 	end)
 end
 
-local function nextRemixTrack()
-	if #Config.RemixSoundIds == 0 then return end
-	currentRemixIdx = (currentRemixIdx % #Config.RemixSoundIds) + 1
-	playRemixMusic()
-end
+local function runFixLagOnce()
+	setStatus("Boosting...", Color3.fromRGB(120, 235, 180))
+	if Toggles.LowGraphics then
+		applyGraphicsBoost()
+	end
 
-local function stopMove()
 	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if root then
-		pcall(function()
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-			local bv = root:FindFirstChild("loihud_HoverBV")
-			if bv then bv:Destroy() end
-		end)
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if not Toggles.FixLag then break end
+		-- Giữ lại nhân vật chính để không mất form nhân vật của mày
+		if not char or not obj:IsDescendantOf(char) then
+			cleanPart(obj)
+		end
 	end
+
+	setStatus("FPS Boosted", Color3.fromRGB(110, 240, 170))
 end
 
-local function ensureHover(root)
-	if not root then return end
-	pcall(function()
-		local bv = root:FindFirstChild("loihud_HoverBV")
-		if not bv then
-			bv = Instance.new("BodyVelocity")
-			bv.Name = "loihud_HoverBV"
-			bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-			bv.Parent = root
-		end
-		bv.Velocity = Vector3.zero
-	end)
-end
+workspace.DescendantAdded:Connect(function(obj)
+	if not Toggles.FixLag then return end
+	local char = LocalPlayer.Character
+	if char and obj:IsDescendantOf(char) then return end
+	cleanPart(obj)
+end)
 
 local function buildUI()
 	local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
 	if not pg then return end
 
 	pcall(function()
-		local old = pg:FindFirstChild("loihud_FarmLvUI")
+		local old = pg:FindFirstChild("loihud_FixLagUI")
 		if old then old:Destroy() end
 	end)
 
 	local sg = Instance.new("ScreenGui")
-	sg.Name = "loihud_FarmLvUI"
+	sg.Name = "loihud_FixLagUI"
 	sg.ResetOnSpawn = false
 	sg.Parent = pg
 
@@ -254,7 +114,7 @@ local function buildUI()
 	miniBtn.Parent = sg
 
 	local box = Instance.new("Frame")
-	box.Size = UDim2.new(0, 224, 0, 296)
+	box.Size = UDim2.new(0, 210, 0, 182)
 	box.Position = UDim2.new(0.03, 0, 0.22, 0)
 	box.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
 	box.BorderSizePixel = 0
@@ -267,7 +127,7 @@ local function buildUI()
 	title.Size = UDim2.new(1, -34, 0, 22)
 	title.Position = UDim2.new(0, 8, 0, 2)
 	title.BackgroundTransparency = 1
-	title.Text = "loihud Farm Lv"
+	title.Text = "loihud Fix Lag"
 	title.TextColor3 = Color3.fromRGB(110, 240, 170)
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
@@ -295,38 +155,16 @@ local function buildUI()
 	statusLabel.Size = UDim2.new(1, -16, 0, 16)
 	statusLabel.Position = UDim2.new(0, 8, 0, 24)
 	statusLabel.BackgroundTransparency = 1
-	statusLabel.Text = "Status: Starting..."
+	statusLabel.Text = "Status: Ready"
 	statusLabel.TextColor3 = Color3.fromRGB(120, 235, 180)
 	statusLabel.Font = Enum.Font.GothamSemibold
 	statusLabel.TextSize = 11
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 	statusLabel.Parent = box
 
-	lvLabel = Instance.new("TextLabel")
-	lvLabel.Size = UDim2.new(0.40, -8, 0, 16)
-	lvLabel.Position = UDim2.new(0, 8, 0, 40)
-	lvLabel.BackgroundTransparency = 1
-	lvLabel.Text = "Lv: 1"
-	lvLabel.TextColor3 = Color3.fromRGB(110, 220, 255)
-	lvLabel.Font = Enum.Font.GothamBold
-	lvLabel.TextSize = 11
-	lvLabel.TextXAlignment = Enum.TextXAlignment.Left
-	lvLabel.Parent = box
-
-	targetLabel = Instance.new("TextLabel")
-	targetLabel.Size = UDim2.new(0.60, -8, 0, 16)
-	targetLabel.Position = UDim2.new(0.40, 0, 0, 40)
-	targetLabel.BackgroundTransparency = 1
-	targetLabel.Text = "Target: None"
-	targetLabel.TextColor3 = Color3.fromRGB(255, 215, 100)
-	targetLabel.Font = Enum.Font.GothamBold
-	targetLabel.TextSize = 11
-	targetLabel.TextXAlignment = Enum.TextXAlignment.Right
-	targetLabel.Parent = box
-
 	local function addBtn(key, text, y, cb)
 		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, -16, 0, 22)
+		b.Size = UDim2.new(1, -16, 0, 24)
 		b.Position = UDim2.new(0, 8, 0, y)
 		b.BorderSizePixel = 0
 		b.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -348,151 +186,34 @@ local function buildUI()
 		end)
 	end
 
-	addBtn("FarmLevel", "Farm Level", 58, function(on)
-		if not on then
-			stopMove()
-			setTarget("None")
+	addBtn("FixLag", "Fix Lag", 44, function(on)
+		if on then
+			task.spawn(runFixLagOnce)
+		else
+			setStatus("OFF", Color3.fromRGB(235, 100, 100))
 		end
 	end)
-	addBtn("AutoQuest", "Auto Quest", 82)
-	addBtn("AutoAttack", "Auto Attack", 106)
-	addBtn("Noclip", "Noclip", 130)
-	addBtn("RemixMusic", "Remix", 154, function()
-		playRemixMusic()
+	addBtn("LowGraphics", "Low GFX", 72, function()
+		if Toggles.FixLag then task.spawn(runFixLagOnce) end
+	end)
+	addBtn("ClearFX", "Clear FX", 100, function()
+		if Toggles.FixLag then task.spawn(runFixLagOnce) end
 	end)
 
-	local tRow = Instance.new("Frame")
-	tRow.Size = UDim2.new(1, -16, 0, 22)
-	tRow.Position = UDim2.new(0, 8, 0, 180)
-	tRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
-	tRow.BorderSizePixel = 0
-	tRow.Parent = box
-
-	timeLabel = Instance.new("TextLabel")
-	timeLabel.Size = UDim2.new(1, -60, 1, 0)
-	timeLabel.Position = UDim2.new(0, 6, 0, 0)
-	timeLabel.BackgroundTransparency = 1
-	timeLabel.Text = "Time: 0.25s"
-	timeLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	timeLabel.Font = Enum.Font.GothamBold
-	timeLabel.TextSize = 11
-	timeLabel.TextXAlignment = Enum.TextXAlignment.Left
-	timeLabel.Parent = tRow
-
-	local minus = Instance.new("TextButton")
-	minus.Size = UDim2.new(0, 24, 0, 18)
-	minus.Position = UDim2.new(1, -52, 0.5, -9)
-	minus.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
-	minus.BorderSizePixel = 0
-	minus.TextColor3 = Color3.fromRGB(255, 255, 255)
-	minus.Font = Enum.Font.GothamBold
-	minus.TextSize = 12
-	minus.Text = "-"
-	minus.Parent = tRow
-	minus.MouseButton1Click:Connect(function()
-		Config.StepTime = Config.StepTime - 0.05
-		refreshTime()
+	local boostBtn = Instance.new("TextButton")
+	boostBtn.Size = UDim2.new(1, -16, 0, 24)
+	boostBtn.Position = UDim2.new(0, 8, 0, 130)
+	boostBtn.BackgroundColor3 = Color3.fromRGB(65, 110, 200)
+	boostBtn.BorderSizePixel = 0
+	boostBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boostBtn.Font = Enum.Font.GothamBold
+	boostBtn.TextSize = 12
+	boostBtn.Text = "Boost Now"
+	boostBtn.Parent = box
+	boostBtn.MouseButton1Click:Connect(function()
+		task.spawn(runFixLagOnce)
 	end)
-
-	local plus = Instance.new("TextButton")
-	plus.Size = UDim2.new(0, 24, 0, 18)
-	plus.Position = UDim2.new(1, -26, 0.5, -9)
-	plus.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
-	plus.BorderSizePixel = 0
-	plus.TextColor3 = Color3.fromRGB(255, 255, 255)
-	plus.Font = Enum.Font.GothamBold
-	plus.TextSize = 12
-	plus.Text = "+"
-	plus.Parent = tRow
-	plus.MouseButton1Click:Connect(function()
-		Config.StepTime = Config.StepTime + 0.05
-		refreshTime()
-	end)
-
-	local vRow = Instance.new("Frame")
-	vRow.Size = UDim2.new(1, -16, 0, 22)
-	vRow.Position = UDim2.new(0, 8, 0, 206)
-	vRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
-	vRow.BorderSizePixel = 0
-	vRow.Parent = box
-
-	volLabel = Instance.new("TextLabel")
-	volLabel.Size = UDim2.new(1, -60, 1, 0)
-	volLabel.Position = UDim2.new(0, 6, 0, 0)
-	volLabel.BackgroundTransparency = 1
-	volLabel.Text = "Remix Vol: 60%"
-	volLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-	volLabel.Font = Enum.Font.GothamBold
-	volLabel.TextSize = 11
-	volLabel.TextXAlignment = Enum.TextXAlignment.Left
-	volLabel.Parent = vRow
-
-	local vMinus = Instance.new("TextButton")
-	vMinus.Size = UDim2.new(0, 24, 0, 18)
-	vMinus.Position = UDim2.new(1, -52, 0.5, -9)
-	vMinus.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
-	vMinus.BorderSizePixel = 0
-	vMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
-	vMinus.Font = Enum.Font.GothamBold
-	vMinus.TextSize = 12
-	vMinus.Text = "-"
-	vMinus.Parent = vRow
-	vMinus.MouseButton1Click:Connect(function()
-		Config.RemixVolume = Config.RemixVolume - 0.10
-		refreshRemixVol()
-	end)
-
-	local vPlus = Instance.new("TextButton")
-	vPlus.Size = UDim2.new(0, 24, 0, 18)
-	vPlus.Position = UDim2.new(1, -26, 0.5, -9)
-	vPlus.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
-	vPlus.BorderSizePixel = 0
-	vPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
-	vPlus.Font = Enum.Font.GothamBold
-	vPlus.TextSize = 12
-	vPlus.Text = "+"
-	vPlus.Parent = vRow
-	vPlus.MouseButton1Click:Connect(function()
-		Config.RemixVolume = Config.RemixVolume + 0.10
-		refreshRemixVol()
-	end)
-
-	local nextBtn = Instance.new("TextButton")
-	nextBtn.Size = UDim2.new(1, -16, 0, 22)
-	nextBtn.Position = UDim2.new(0, 8, 0, 232)
-	nextBtn.BackgroundColor3 = Color3.fromRGB(120, 55, 180)
-	nextBtn.BorderSizePixel = 0
-	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	nextBtn.Font = Enum.Font.GothamBold
-	nextBtn.TextSize = 12
-	nextBtn.Text = "Next Remix"
-	nextBtn.Parent = box
-	nextBtn.MouseButton1Click:Connect(nextRemixTrack)
-
-	refreshTime()
-	refreshRemixVol()
-	refreshLevelUI()
 end
 
 buildUI()
-playRemixMusic()
-
-RunService.Stepped:Connect(function()
-	local char = LocalPlayer.Character
-	if not char then return end
-	local root = char:FindFirstChild("HumanoidRootPart")
-	if Toggles.FarmLevel then
-		if Toggles.Noclip then
-			for _, p in ipairs(char:GetDescendants()) do
-				if p:IsA("BasePart") then p.CanCollide = false end
-			end
-		end
-		if root then
-			ensureHover(root)
-		end
-	end
-end)
-
-local function ensureTeam()
-	if LocalPlayer.Team then return true end
-	setStatus("Choosing Team...", Color3.fromRGB(23
+task.spawn(runFixLagOnce)
