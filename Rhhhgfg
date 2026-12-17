@@ -1,4 +1,4 @@
--- loihud Auto Farm Level + Remix Music (Blox Fruits)
+-- loihud Auto Farm Level + Remix Music (Sea 2 Lv.1059+ Ready)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -13,7 +13,7 @@ local Config = {
 	StepTime = 1.00,
 	SafeMaxSpeed = 290,
 	StepDistance = 175,
-	FarmHeight = 8.5,
+	FarmHeight = 13,
 	AttackDelay = 0.14,
 	MaxMobScanDist = 5000,
 	AutoQuest = true,
@@ -26,16 +26,16 @@ local Config = {
 	},
 }
 
+-- Bang Quest Sea 2 (tap trung vung Lv.1000 - 1150+ va cac moc Sea 2)
 local QuestTable = {
-	{ MinLv = 1, MaxLv = 9, QuestName = "BanditQuest1", QuestLv = 1, MobName = "Bandit", NpcPos = Vector3.new(1060, 16.5, 1547) },
-	{ MinLv = 10, MaxLv = 14, QuestName = "JungleQuest", QuestLv = 1, MobName = "Monkey", NpcPos = Vector3.new(-1598, 35.5, 153) },
-	{ MinLv = 15, MaxLv = 29, QuestName = "JungleQuest", QuestLv = 2, MobName = "Gorilla", NpcPos = Vector3.new(-1598, 35.5, 153) },
-	{ MinLv = 30, MaxLv = 39, QuestName = "BuggyQuest1", QuestLv = 1, MobName = "Pirate", NpcPos = Vector3.new(-1141, 4.8, 3828) },
-	{ MinLv = 40, MaxLv = 59, QuestName = "BuggyQuest1", QuestLv = 2, MobName = "Brute", NpcPos = Vector3.new(-1141, 4.8, 3828) },
-	{ MinLv = 60, MaxLv = 74, QuestName = "DesertQuest", QuestLv = 1, MobName = "Desert Bandit", NpcPos = Vector3.new(894, 6.4, 4390) },
-	{ MinLv = 75, MaxLv = 89, QuestName = "DesertQuest", QuestLv = 2, MobName = "Desert Officer", NpcPos = Vector3.new(894, 6.4, 4390) },
-	{ MinLv = 90, MaxLv = 99, QuestName = "SnowQuest", QuestLv = 1, MobName = "Snow Bandit", NpcPos = Vector3.new(1389, 87.3, -1298) },
-	{ MinLv = 100, MaxLv = 119, QuestName = "SnowQuest", QuestLv = 2, MobName = "Snowman", NpcPos = Vector3.new(1389, 87.3, -1298) },
+	{ MinLv = 1000, MaxLv = 1049, QuestName = "ForgottenQuest", QuestLv = 1, MobName = "Water Fighter", NpcPos = Vector3.new(-3054, 236, -10147) },
+	{ MinLv = 1050, MaxLv = 1099, QuestName = "ForgottenQuest", QuestLv = 2, MobName = "Tide Keeper", NpcPos = Vector3.new(-3054, 236, -10147) },
+	{ MinLv = 1100, MaxLv = 1174, QuestName = "IceAdmiralQuest", QuestLv = 1, MobName = "Snow Lurker", NpcPos = Vector3.new(5539, 314, -5637) },
+	{ MinLv = 1175, MaxLv = 1249, QuestName = "IceAdmiralQuest", QuestLv = 2, MobName = "Ice Admiral", NpcPos = Vector3.new(5539, 314, -5637) },
+	{ MinLv = 875, MaxLv = 924, QuestName = "Area1Quest", QuestLv = 1, MobName = "Raider", NpcPos = Vector3.new(-427, 73, 1836) },
+	{ MinLv = 925, MaxLv = 949, QuestName = "Area1Quest", QuestLv = 2, MobName = "Mercenary", NpcPos = Vector3.new(-427, 73, 1836) },
+	{ MinLv = 950, MaxLv = 974, QuestName = "Area2Quest", QuestLv = 1, MobName = "Swan Pirate", NpcPos = Vector3.new(635, 73, 918) },
+	{ MinLv = 975, MaxLv = 999, QuestName = "Area2Quest", QuestLv = 2, MobName = "Factory Staff", NpcPos = Vector3.new(635, 73, 918) },
 }
 
 local Toggles = {
@@ -198,8 +198,8 @@ local function buildUI()
 	sg.Parent = pg
 
 	local miniBtn = Instance.new("TextButton")
-	miniBtn.Size = UDim2.new(0, 110, 0, 30)
-	miniBtn.Position = UDim2.new(0.05, 0, 0.14, 0)
+	miniBtn.Size = UDim2.new(0, 100, 0, 28)
+	miniBtn.Position = UDim2.new(0.03, 0, 0.14, 0)
 	miniBtn.BackgroundColor3 = Color3.fromRGB(26, 32, 46)
 	miniBtn.BorderSizePixel = 0
 	miniBtn.TextColor3 = Color3.fromRGB(110, 240, 170)
@@ -211,19 +211,20 @@ local function buildUI()
 	miniBtn.Parent = sg
 
 	local box = Instance.new("Frame")
-	box.Size = UDim2.new(0, 232, 0, 316)
-	box.Position = UDim2.new(0.05, 0, 0.20, 0)
+	box.Size = UDim2.new(0, 224, 0, 296)
+	box.Position = UDim2.new(0.03, 0, 0.22, 0)
 	box.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
 	box.BorderSizePixel = 0
 	box.Active = true
 	box.Draggable = true
+	box.Visible = true
 	box.Parent = sg
 
 	local title = Instance.new("TextLabel")
 	title.Size = UDim2.new(1, -34, 0, 22)
 	title.Position = UDim2.new(0, 8, 0, 2)
 	title.BackgroundTransparency = 1
-	title.Text = "loihud Farm Level"
+	title.Text = "loihud Farm Lv"
 	title.TextColor3 = Color3.fromRGB(110, 240, 170)
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
@@ -232,7 +233,7 @@ local function buildUI()
 
 	local xBtn = Instance.new("TextButton")
 	xBtn.Size = UDim2.new(0, 20, 0, 20)
-	xBtn.Position = UDim2.new(1, -24, 0, 4)
+	xBtn.Position = UDim2.new(1, -24, 0, 3)
 	xBtn.BackgroundColor3 = Color3.fromRGB(52, 60, 78)
 	xBtn.BorderSizePixel = 0
 	xBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -259,10 +260,10 @@ local function buildUI()
 	statusLabel.Parent = box
 
 	lvLabel = Instance.new("TextLabel")
-	lvLabel.Size = UDim2.new(0.45, -8, 0, 16)
+	lvLabel.Size = UDim2.new(0.42, -8, 0, 16)
 	lvLabel.Position = UDim2.new(0, 8, 0, 40)
 	lvLabel.BackgroundTransparency = 1
-	lvLabel.Text = "Level: 1"
+	lvLabel.Text = "Lv: 1059"
 	lvLabel.TextColor3 = Color3.fromRGB(110, 220, 255)
 	lvLabel.Font = Enum.Font.GothamBold
 	lvLabel.TextSize = 11
@@ -270,8 +271,8 @@ local function buildUI()
 	lvLabel.Parent = box
 
 	targetLabel = Instance.new("TextLabel")
-	targetLabel.Size = UDim2.new(0.55, -8, 0, 16)
-	targetLabel.Position = UDim2.new(0.45, 0, 0, 40)
+	targetLabel.Size = UDim2.new(0.58, -8, 0, 16)
+	targetLabel.Position = UDim2.new(0.42, 0, 0, 40)
 	targetLabel.BackgroundTransparency = 1
 	targetLabel.Text = "Target: None"
 	targetLabel.TextColor3 = Color3.fromRGB(255, 215, 100)
@@ -282,7 +283,7 @@ local function buildUI()
 
 	local function addBtn(key, text, y, cb)
 		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, -16, 0, 23)
+		b.Size = UDim2.new(1, -16, 0, 22)
 		b.Position = UDim2.new(0, 8, 0, y)
 		b.BorderSizePixel = 0
 		b.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -304,22 +305,22 @@ local function buildUI()
 		end)
 	end
 
-	addBtn("FarmLevel", "Farm Level", 60, function(on)
+	addBtn("FarmLevel", "Farm Level", 58, function(on)
 		if not on then
 			stopMove()
 			setTarget("None")
 		end
 	end)
-	addBtn("AutoQuest", "Auto Quest", 86)
-	addBtn("AutoAttack", "Auto Attack", 112)
-	addBtn("Noclip", "Noclip", 138)
-	addBtn("RemixMusic", "Remix", 164, function()
+	addBtn("AutoQuest", "Auto Quest", 82)
+	addBtn("AutoAttack", "Auto Attack", 106)
+	addBtn("Noclip", "Noclip", 130)
+	addBtn("RemixMusic", "Remix", 154, function()
 		playRemixMusic()
 	end)
 
 	local tRow = Instance.new("Frame")
-	tRow.Size = UDim2.new(1, -16, 0, 24)
-	tRow.Position = UDim2.new(0, 8, 0, 192)
+	tRow.Size = UDim2.new(1, -16, 0, 22)
+	tRow.Position = UDim2.new(0, 8, 0, 180)
 	tRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
 	tRow.BorderSizePixel = 0
 	tRow.Parent = box
@@ -366,8 +367,8 @@ local function buildUI()
 	end)
 
 	local vRow = Instance.new("Frame")
-	vRow.Size = UDim2.new(1, -16, 0, 24)
-	vRow.Position = UDim2.new(0, 8, 0, 221)
+	vRow.Size = UDim2.new(1, -16, 0, 22)
+	vRow.Position = UDim2.new(0, 8, 0, 206)
 	vRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
 	vRow.BorderSizePixel = 0
 	vRow.Parent = box
@@ -414,8 +415,8 @@ local function buildUI()
 	end)
 
 	local nextBtn = Instance.new("TextButton")
-	nextBtn.Size = UDim2.new(1, -16, 0, 24)
-	nextBtn.Position = UDim2.new(0, 8, 0, 252)
+	nextBtn.Size = UDim2.new(1, -16, 0, 22)
+	nextBtn.Position = UDim2.new(0, 8, 0, 232)
 	nextBtn.BackgroundColor3 = Color3.fromRGB(120, 55, 180)
 	nextBtn.BorderSizePixel = 0
 	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
