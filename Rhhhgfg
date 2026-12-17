@@ -1,10 +1,11 @@
--- loihud Auto Chest - Dung theo khung da len tren man hinh
+-- loihud Auto Chest + Tet Music - Full Server | Smooth | Time 1.00s
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
+local SoundService = game:GetService("SoundService")
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -15,12 +16,20 @@ local Config = {
 	StepDistance = 175,
 	MaxChestTime = 8,
 	HopWhenEmpty = 4,
+	MusicVolume = 0.6,
+	-- Thay / them ID audio nhac Tet (rbxassetid://ID) vao danh sach duoi neu can
+	TetSoundIds = {
+		"rbxassetid://1843404009",
+		"rbxassetid://1837849285",
+		"rbxassetid://9043887091",
+	},
 }
 
 local Toggles = {
 	AutoChest = true,
 	AutoHop = true,
 	Noclip = true,
+	TetMusic = true,
 }
 
 local activeTween = nil
@@ -28,8 +37,10 @@ local collectedCount = 0
 local noChestTime = nil
 local skippedOrDone = {}
 local isTweening = false
+local tetSound = nil
+local currentSoundIdx = 1
 
-local statusLabel, countLabel, timeLabel
+local statusLabel, countLabel, timeLabel, volLabel
 
 local function setStatus(txt, col)
 	if statusLabel then
@@ -58,6 +69,52 @@ local function refreshTime()
 			timeLabel.Text = "Time: " .. string.format("%.2f", Config.StepTime) .. "s"
 		end)
 	end
+end
+
+local function refreshVol()
+	local v = tonumber(Config.MusicVolume) or 0.6
+	if v < 0 then v = 0 end
+	if v > 1 then v = 1 end
+	Config.MusicVolume = math.floor(v * 100 + 0.5) / 100
+	if tetSound then
+		pcall(function()
+			tetSound.Volume = Config.MusicVolume
+		end)
+	end
+	if volLabel then
+		pcall(function()
+			volLabel.Text = "Tet Vol: " .. tostring(math.floor(Config.MusicVolume * 100)) .. "%"
+		end)
+	end
+end
+
+local function playTetMusic()
+	if not Toggles.TetMusic or #Config.TetSoundIds == 0 then
+		if tetSound then
+			pcall(function() tetSound:Stop() end)
+		end
+		return
+	end
+
+	pcall(function()
+		if not tetSound or not tetSound.Parent then
+			local old = SoundService:FindFirstChild("loihud_TetMusic")
+			if old then old:Destroy() end
+			tetSound = Instance.new("Sound")
+			tetSound.Name = "loihud_TetMusic"
+			tetSound.Looped = true
+			tetSound.Parent = SoundService
+		end
+		tetSound.Volume = Config.MusicVolume
+		tetSound.SoundId = Config.TetSoundIds[currentSoundIdx]
+		tetSound:Play()
+	end)
+end
+
+local function nextTetTrack()
+	if #Config.TetSoundIds == 0 then return end
+	currentSoundIdx = (currentSoundIdx % #Config.TetSoundIds) + 1
+	playTetMusic()
 end
 
 local function stopMove()
@@ -112,7 +169,7 @@ local function buildUI()
 	miniBtn.Parent = sg
 
 	local box = Instance.new("Frame")
-	box.Size = UDim2.new(0, 224, 0, 220)
+	box.Size = UDim2.new(0, 228, 0, 276)
 	box.Position = UDim2.new(0.05, 0, 0.20, 0)
 	box.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
 	box.BorderSizePixel = 0
@@ -124,7 +181,7 @@ local function buildUI()
 	title.Size = UDim2.new(1, -34, 0, 24)
 	title.Position = UDim2.new(0, 8, 0, 2)
 	title.BackgroundTransparency = 1
-	title.Text = "loihud Chest"
+	title.Text = "loihud Chest + Tet"
 	title.TextColor3 = Color3.fromRGB(110, 240, 170)
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
@@ -172,7 +229,7 @@ local function buildUI()
 
 	local function addBtn(key, text, y, cb)
 		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, -16, 0, 25)
+		b.Size = UDim2.new(1, -16, 0, 24)
 		b.Position = UDim2.new(0, 8, 0, y)
 		b.BorderSizePixel = 0
 		b.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -197,12 +254,15 @@ local function buildUI()
 	addBtn("AutoChest", "Auto Chest", 66, function(on)
 		if not on then stopMove() end
 	end)
-	addBtn("AutoHop", "Auto Hop", 94)
-	addBtn("Noclip", "Noclip", 122)
+	addBtn("AutoHop", "Auto Hop", 93)
+	addBtn("Noclip", "Noclip", 120)
+	addBtn("TetMusic", "Tet Music", 147, function(on)
+		playTetMusic()
+	end)
 
 	local tRow = Instance.new("Frame")
-	tRow.Size = UDim2.new(1, -16, 0, 25)
-	tRow.Position = UDim2.new(0, 8, 0, 150)
+	tRow.Size = UDim2.new(1, -16, 0, 24)
+	tRow.Position = UDim2.new(0, 8, 0, 174)
 	tRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
 	tRow.BorderSizePixel = 0
 	tRow.Parent = box
@@ -219,7 +279,7 @@ local function buildUI()
 	timeLabel.Parent = tRow
 
 	local minus = Instance.new("TextButton")
-	minus.Size = UDim2.new(0, 24, 0, 19)
+	minus.Size = UDim2.new(0, 24, 0, 18)
 	minus.Position = UDim2.new(1, -52, 0.5, -9)
 	minus.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
 	minus.BorderSizePixel = 0
@@ -234,7 +294,7 @@ local function buildUI()
 	end)
 
 	local plus = Instance.new("TextButton")
-	plus.Size = UDim2.new(0, 24, 0, 19)
+	plus.Size = UDim2.new(0, 24, 0, 18)
 	plus.Position = UDim2.new(1, -26, 0.5, -9)
 	plus.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
 	plus.BorderSizePixel = 0
@@ -248,22 +308,84 @@ local function buildUI()
 		refreshTime()
 	end)
 
+	local vRow = Instance.new("Frame")
+	vRow.Size = UDim2.new(1, -16, 0, 24)
+	vRow.Position = UDim2.new(0, 8, 0, 201)
+	vRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
+	vRow.BorderSizePixel = 0
+	vRow.Parent = box
+
+	volLabel = Instance.new("TextLabel")
+	volLabel.Size = UDim2.new(1, -60, 1, 0)
+	volLabel.Position = UDim2.new(0, 6, 0, 0)
+	volLabel.BackgroundTransparency = 1
+	volLabel.Text = "Tet Vol: 60%"
+	volLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	volLabel.Font = Enum.Font.GothamBold
+	volLabel.TextSize = 11
+	volLabel.TextXAlignment = Enum.TextXAlignment.Left
+	volLabel.Parent = vRow
+
+	local vMinus = Instance.new("TextButton")
+	vMinus.Size = UDim2.new(0, 24, 0, 18)
+	vMinus.Position = UDim2.new(1, -52, 0.5, -9)
+	vMinus.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
+	vMinus.BorderSizePixel = 0
+	vMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+	vMinus.Font = Enum.Font.GothamBold
+	vMinus.TextSize = 12
+	vMinus.Text = "-"
+	vMinus.Parent = vRow
+	vMinus.MouseButton1Click:Connect(function()
+		Config.MusicVolume = Config.MusicVolume - 0.10
+		refreshVol()
+	end)
+
+	local vPlus = Instance.new("TextButton")
+	vPlus.Size = UDim2.new(0, 24, 0, 18)
+	vPlus.Position = UDim2.new(1, -26, 0.5, -9)
+	vPlus.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
+	vPlus.BorderSizePixel = 0
+	vPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+	vPlus.Font = Enum.Font.GothamBold
+	vPlus.TextSize = 12
+	vPlus.Text = "+"
+	vPlus.Parent = vRow
+	vPlus.MouseButton1Click:Connect(function()
+		Config.MusicVolume = Config.MusicVolume + 0.10
+		refreshVol()
+	end)
+
+	local nextBtn = Instance.new("TextButton")
+	nextBtn.Size = UDim2.new(0.48, -10, 0, 24)
+	nextBtn.Position = UDim2.new(0, 8, 0, 232)
+	nextBtn.BackgroundColor3 = Color3.fromRGB(60, 95, 175)
+	nextBtn.BorderSizePixel = 0
+	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nextBtn.Font = Enum.Font.GothamBold
+	nextBtn.TextSize = 11
+	nextBtn.Text = "Next Track"
+	nextBtn.Parent = box
+	nextBtn.MouseButton1Click:Connect(nextTetTrack)
+
 	local hopNow = Instance.new("TextButton")
-	hopNow.Size = UDim2.new(1, -16, 0, 25)
-	hopNow.Position = UDim2.new(0, 8, 0, 180)
+	hopNow.Size = UDim2.new(0.48, -10, 0, 24)
+	hopNow.Position = UDim2.new(0.52, 2, 0, 232)
 	hopNow.BackgroundColor3 = Color3.fromRGB(180, 115, 30)
 	hopNow.BorderSizePixel = 0
 	hopNow.TextColor3 = Color3.fromRGB(255, 255, 255)
 	hopNow.Font = Enum.Font.GothamBold
-	hopNow.TextSize = 12
+	hopNow.TextSize = 11
 	hopNow.Text = "Hop Server"
 	hopNow.Parent = box
 	hopNow.MouseButton1Click:Connect(hopServer)
 
 	refreshTime()
+	refreshVol()
 end
 
 buildUI()
+playTetMusic()
 
 RunService.Stepped:Connect(function()
 	local char = LocalPlayer.Character
