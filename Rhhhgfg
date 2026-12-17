@@ -1,6 +1,5 @@
--- loihud Farm Level (Like Video) + Remix Music
+-- loihud Farm Level (Fix Stand Still + Remix Music)
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualInputManager = game:GetService("VirtualInputManager")
@@ -11,11 +10,10 @@ local LocalPlayer = Players.LocalPlayer
 local Config = {
 	Team = "Pirates",
 	StepTime = 1.00,
-	SafeMaxSpeed = 290,
-	StepDistance = 175,
+	FlySpeed = 280,
 	FarmHeight = 9.5,
 	AttackDelay = 0.12,
-	MaxMobScanDist = 5500,
+	MaxMobScanDist = 6000,
 	AutoQuest = true,
 	AutoHaki = true,
 	RemixVolume = 0.6,
@@ -27,50 +25,49 @@ local Config = {
 }
 
 local QuestTable = {
-	-- Sea 1
-	{ MinLv = 1, MaxLv = 9, QuestName = "BanditQuest1", QuestLv = 1, MobName = "Bandit", NpcPos = Vector3.new(1060, 16.5, 1547) },
-	{ MinLv = 10, MaxLv = 14, QuestName = "JungleQuest", QuestLv = 1, MobName = "Monkey", NpcPos = Vector3.new(-1598, 35.5, 153) },
-	{ MinLv = 15, MaxLv = 29, QuestName = "JungleQuest", QuestLv = 2, MobName = "Gorilla", NpcPos = Vector3.new(-1598, 35.5, 153) },
-	{ MinLv = 30, MaxLv = 39, QuestName = "BuggyQuest1", QuestLv = 1, MobName = "Pirate", NpcPos = Vector3.new(-1141, 4.8, 3828) },
-	{ MinLv = 40, MaxLv = 59, QuestName = "BuggyQuest1", QuestLv = 2, MobName = "Brute", NpcPos = Vector3.new(-1141, 4.8, 3828) },
-	{ MinLv = 60, MaxLv = 74, QuestName = "DesertQuest", QuestLv = 1, MobName = "Desert Bandit", NpcPos = Vector3.new(894, 6.4, 4390) },
-	{ MinLv = 75, MaxLv = 89, QuestName = "DesertQuest", QuestLv = 2, MobName = "Desert Officer", NpcPos = Vector3.new(894, 6.4, 4390) },
-	{ MinLv = 90, MaxLv = 99, QuestName = "SnowQuest", QuestLv = 1, MobName = "Snow Bandit", NpcPos = Vector3.new(1389, 87.3, -1298) },
-	{ MinLv = 100, MaxLv = 119, QuestName = "SnowQuest", QuestLv = 2, MobName = "Snowman", NpcPos = Vector3.new(1389, 87.3, -1298) },
-	{ MinLv = 120, MaxLv = 149, QuestName = "MarineQuest2", QuestLv = 1, MobName = "Chief Petty Officer", NpcPos = Vector3.new(-5039, 27.4, 4324) },
-	{ MinLv = 150, MaxLv = 174, QuestName = "SkyQuest", QuestLv = 1, MobName = "Sky Bandit", NpcPos = Vector3.new(-4839, 716.4, -2619) },
-	{ MinLv = 175, MaxLv = 199, QuestName = "SkyQuest", QuestLv = 2, MobName = "Dark Master", NpcPos = Vector3.new(-4839, 716.4, -2619) },
-	{ MinLv = 200, MaxLv = 249, QuestName = "PrisonQuest", QuestLv = 1, MobName = "Prisoner", NpcPos = Vector3.new(4854, 5.7, 740) },
-	{ MinLv = 250, MaxLv = 299, QuestName = "PrisonQuest", QuestLv = 2, MobName = "Dangerous Prisoner", NpcPos = Vector3.new(4854, 5.7, 740) },
-	{ MinLv = 300, MaxLv = 324, QuestName = "ColosseumQuest", QuestLv = 1, MobName = "Toga Warrior", NpcPos = Vector3.new(-1580, 6.4, -2986) },
-	{ MinLv = 325, MaxLv = 374, QuestName = "ColosseumQuest", QuestLv = 2, MobName = "Gladiator", NpcPos = Vector3.new(-1580, 6.4, -2986) },
-	{ MinLv = 375, MaxLv = 399, QuestName = "MagmaQuest", QuestLv = 1, MobName = "Military Soldier", NpcPos = Vector3.new(-5313, 12.3, 8515) },
-	{ MinLv = 400, MaxLv = 449, QuestName = "MagmaQuest", QuestLv = 2, MobName = "Military Spy", NpcPos = Vector3.new(-5313, 12.3, 8515) },
-	{ MinLv = 450, MaxLv = 474, QuestName = "FishmanQuest", QuestLv = 1, MobName = "Fishman Warrior", NpcPos = Vector3.new(61122, 18.5, 1569) },
-	{ MinLv = 475, MaxLv = 524, QuestName = "FishmanQuest", QuestLv = 2, MobName = "Fishman Commando", NpcPos = Vector3.new(61122, 18.5, 1569) },
-	{ MinLv = 525, MaxLv = 549, QuestName = "SkyExp1Quest", QuestLv = 1, MobName = "God's Guard", NpcPos = Vector3.new(-4721, 845.3, -1953) },
-	{ MinLv = 550, MaxLv = 624, QuestName = "SkyExp1Quest", QuestLv = 2, MobName = "Shanda", NpcPos = Vector3.new(-7859, 5544.2, -381) },
-	{ MinLv = 625, MaxLv = 649, QuestName = "SkyExp2Quest", QuestLv = 1, MobName = "Royal Squad", NpcPos = Vector3.new(-7906, 5635.9, -1413) },
-	{ MinLv = 650, MaxLv = 699, QuestName = "SkyExp2Quest", QuestLv = 2, MobName = "Royal Soldier", NpcPos = Vector3.new(-7906, 5635.9, -1413) },
+	{ MinLv = 1, MaxLv = 9, QuestName = "BanditQuest1", QuestLv = 1, MobName = "Bandit", NpcPos = Vector3.new(1060, 16.5, 1547), MobPos = Vector3.new(1145, 17, 1630) },
+	{ MinLv = 10, MaxLv = 14, QuestName = "JungleQuest", QuestLv = 1, MobName = "Monkey", NpcPos = Vector3.new(-1598, 35.5, 153), MobPos = Vector3.new(-1490, 23, 120) },
+	{ MinLv = 15, MaxLv = 29, QuestName = "JungleQuest", QuestLv = 2, MobName = "Gorilla", NpcPos = Vector3.new(-1598, 35.5, 153), MobPos = Vector3.new(-1235, 6, -485) },
+	{ MinLv = 30, MaxLv = 39, QuestName = "BuggyQuest1", QuestLv = 1, MobName = "Pirate", NpcPos = Vector3.new(-1141, 4.8, 3828), MobPos = Vector3.new(-1210, 4.8, 3920) },
+	{ MinLv = 40, MaxLv = 59, QuestName = "BuggyQuest1", QuestLv = 2, MobName = "Brute", NpcPos = Vector3.new(-1141, 4.8, 3828), MobPos = Vector3.new(-1145, 15, 4295) },
+	{ MinLv = 60, MaxLv = 74, QuestName = "DesertQuest", QuestLv = 1, MobName = "Desert Bandit", NpcPos = Vector3.new(894, 6.4, 4390), MobPos = Vector3.new(930, 6.5, 4485) },
+	{ MinLv = 75, MaxLv = 89, QuestName = "DesertQuest", QuestLv = 2, MobName = "Desert Officer", NpcPos = Vector3.new(894, 6.4, 4390), MobPos = Vector3.new(1570, 4.7, 4375) },
+	{ MinLv = 90, MaxLv = 99, QuestName = "SnowQuest", QuestLv = 1, MobName = "Snow Bandit", NpcPos = Vector3.new(1389, 87.3, -1298), MobPos = Vector3.new(1350, 87, -1395) },
+	{ MinLv = 100, MaxLv = 119, QuestName = "SnowQuest", QuestLv = 2, MobName = "Snowman", NpcPos = Vector3.new(1389, 87.3, -1298), MobPos = Vector3.new(1205, 105, -1440) },
+	{ MinLv = 120, MaxLv = 149, QuestName = "MarineQuest2", QuestLv = 1, MobName = "Chief Petty Officer", NpcPos = Vector3.new(-5039, 27.4, 4324), MobPos = Vector3.new(-4880, 22, 4285) },
+	{ MinLv = 150, MaxLv = 174, QuestName = "SkyQuest", QuestLv = 1, MobName = "Sky Bandit", NpcPos = Vector3.new(-4839, 716.4, -2619), MobPos = Vector3.new(-4955, 295, -2890) },
+	{ MinLv = 175, MaxLv = 199, QuestName = "SkyQuest", QuestLv = 2, MobName = "Dark Master", NpcPos = Vector3.new(-4839, 716.4, -2619), MobPos = Vector3.new(-5250, 390, -2270) },
+	{ MinLv = 200, MaxLv = 249, QuestName = "PrisonQuest", QuestLv = 1, MobName = "Prisoner", NpcPos = Vector3.new(4854, 5.7, 740), MobPos = Vector3.new(4875, 5.7, 415) },
+	{ MinLv = 250, MaxLv = 299, QuestName = "PrisonQuest", QuestLv = 2, MobName = "Dangerous Prisoner", NpcPos = Vector3.new(4854, 5.7, 740), MobPos = Vector3.new(5655, 85, 865) },
+	{ MinLv = 300, MaxLv = 324, QuestName = "ColosseumQuest", QuestLv = 1, MobName = "Toga Warrior", NpcPos = Vector3.new(-1580, 6.4, -2986), MobPos = Vector3.new(-1820, 8, -2745) },
+	{ MinLv = 325, MaxLv = 374, QuestName = "ColosseumQuest", QuestLv = 2, MobName = "Gladiator", NpcPos = Vector3.new(-1580, 6.4, -2986), MobPos = Vector3.new(-1190, 120, -3150) },
+	{ MinLv = 375, MaxLv = 399, QuestName = "MagmaQuest", QuestLv = 1, MobName = "Military Soldier", NpcPos = Vector3.new(-5313, 12.3, 8515), MobPos = Vector3.new(-5410, 11, 8450) },
+	{ MinLv = 400, MaxLv = 449, QuestName = "MagmaQuest", QuestLv = 2, MobName = "Military Spy", NpcPos = Vector3.new(-5313, 12.3, 8515), MobPos = Vector3.new(-5815, 84, 8820) },
+	{ MinLv = 450, MaxLv = 474, QuestName = "FishmanQuest", QuestLv = 1, MobName = "Fishman Warrior", NpcPos = Vector3.new(61122, 18.5, 1569), MobPos = Vector3.new(60880, 18.5, 1540) },
+	{ MinLv = 475, MaxLv = 524, QuestName = "FishmanQuest", QuestLv = 2, MobName = "Fishman Commando", NpcPos = Vector3.new(61122, 18.5, 1569), MobPos = Vector3.new(61920, 55, 1480) },
+	{ MinLv = 525, MaxLv = 549, QuestName = "SkyExp1Quest", QuestLv = 1, MobName = "God's Guard", NpcPos = Vector3.new(-4721, 845.3, -1953), MobPos = Vector3.new(-4720, 845, -1950) },
+	{ MinLv = 550, MaxLv = 624, QuestName = "SkyExp1Quest", QuestLv = 2, MobName = "Shanda", NpcPos = Vector3.new(-7859, 5544.2, -381), MobPos = Vector3.new(-7680, 5565, -500) },
+	{ MinLv = 625, MaxLv = 649, QuestName = "SkyExp2Quest", QuestLv = 1, MobName = "Royal Squad", NpcPos = Vector3.new(-7906, 5635.9, -1413), MobPos = Vector3.new(-7625, 5608, -1460) },
+	{ MinLv = 650, MaxLv = 699, QuestName = "SkyExp2Quest", QuestLv = 2, MobName = "Royal Soldier", NpcPos = Vector3.new(-7906, 5635.9, -1413), MobPos = Vector3.new(-7855, 5605, -1710) },
 
 	-- Sea 2
-	{ MinLv = 700, MaxLv = 724, QuestName = "Area1Quest", QuestLv = 1, MobName = "Raider", NpcPos = Vector3.new(-427, 73, 1836) },
-	{ MinLv = 725, MaxLv = 774, QuestName = "Area1Quest", QuestLv = 2, MobName = "Mercenary", NpcPos = Vector3.new(-427, 73, 1836) },
-	{ MinLv = 775, MaxLv = 799, QuestName = "Area2Quest", QuestLv = 1, MobName = "Swan Pirate", NpcPos = Vector3.new(635, 73, 918) },
-	{ MinLv = 800, MaxLv = 874, QuestName = "Area2Quest", QuestLv = 2, MobName = "Factory Staff", NpcPos = Vector3.new(635, 73, 918) },
-	{ MinLv = 875, MaxLv = 924, QuestName = "MarineQuest3", QuestLv = 1, MobName = "Marine Lieutenant", NpcPos = Vector3.new(-2441, 73, -3217) },
-	{ MinLv = 925, MaxLv = 949, QuestName = "MarineQuest3", QuestLv = 2, MobName = "Marine Captain", NpcPos = Vector3.new(-2441, 73, -3217) },
-	{ MinLv = 950, MaxLv = 974, QuestName = "ZombieQuest", QuestLv = 1, MobName = "Zombie", NpcPos = Vector3.new(-5497, 48, -795) },
-	{ MinLv = 975, MaxLv = 999, QuestName = "ZombieQuest", QuestLv = 2, MobName = "Vampire", NpcPos = Vector3.new(-5497, 48, -795) },
-	{ MinLv = 1000, MaxLv = 1049, QuestName = "ForgottenQuest", QuestLv = 1, MobName = "Water Fighter", NpcPos = Vector3.new(-3054, 236, -10147) },
-	{ MinLv = 1050, MaxLv = 1099, QuestName = "FrostQuest", QuestLv = 1, MobName = "Winter Warrior", NpcPos = Vector3.new(1316, 130, -1324) },
-	{ MinLv = 1100, MaxLv = 1174, QuestName = "FrostQuest", QuestLv = 2, MobName = "Snow Lurker", NpcPos = Vector3.new(1316, 130, -1324) },
-	{ MinLv = 1175, MaxLv = 1499, QuestName = "IceAdmiralQuest", QuestLv = 2, MobName = "Ice Admiral", NpcPos = Vector3.new(5539, 314, -5637) },
+	{ MinLv = 700, MaxLv = 724, QuestName = "Area1Quest", QuestLv = 1, MobName = "Raider", NpcPos = Vector3.new(-427, 73, 1836), MobPos = Vector3.new(-740, 39, 2320) },
+	{ MinLv = 725, MaxLv = 774, QuestName = "Area1Quest", QuestLv = 2, MobName = "Mercenary", NpcPos = Vector3.new(-427, 73, 1836), MobPos = Vector3.new(-975, 73, 1420) },
+	{ MinLv = 775, MaxLv = 799, QuestName = "Area2Quest", QuestLv = 1, MobName = "Swan Pirate", NpcPos = Vector3.new(635, 73, 918), MobPos = Vector3.new(1065, 112, 1290) },
+	{ MinLv = 800, MaxLv = 874, QuestName = "Area2Quest", QuestLv = 2, MobName = "Factory Staff", NpcPos = Vector3.new(635, 73, 918), MobPos = Vector3.new(385, 73, -155) },
+	{ MinLv = 875, MaxLv = 924, QuestName = "MarineQuest3", QuestLv = 1, MobName = "Marine Lieutenant", NpcPos = Vector3.new(-2441, 73, -3217), MobPos = Vector3.new(-2910, 73, -2965) },
+	{ MinLv = 925, MaxLv = 949, QuestName = "MarineQuest3", QuestLv = 2, MobName = "Marine Captain", NpcPos = Vector3.new(-2441, 73, -3217), MobPos = Vector3.new(-1860, 73, -3320) },
+	{ MinLv = 950, MaxLv = 974, QuestName = "ZombieQuest", QuestLv = 1, MobName = "Zombie", NpcPos = Vector3.new(-5497, 48, -795), MobPos = Vector3.new(-5650, 48, -720) },
+	{ MinLv = 975, MaxLv = 999, QuestName = "ZombieQuest", QuestLv = 2, MobName = "Vampire", NpcPos = Vector3.new(-5497, 48, -795), MobPos = Vector3.new(-6035, 7, -1315) },
+	{ MinLv = 1000, MaxLv = 1049, QuestName = "ForgottenQuest", QuestLv = 1, MobName = "Water Fighter", NpcPos = Vector3.new(-3054, 236, -10147), MobPos = Vector3.new(-3350, 290, -10420) },
+	{ MinLv = 1050, MaxLv = 1099, QuestName = "FrostQuest", QuestLv = 1, MobName = "Winter Warrior", NpcPos = Vector3.new(1316, 130, -1324), MobPos = Vector3.new(1150, 130, -1320) },
+	{ MinLv = 1100, MaxLv = 1174, QuestName = "FrostQuest", QuestLv = 2, MobName = "Snow Lurker", NpcPos = Vector3.new(1316, 130, -1324), MobPos = Vector3.new(550, 400, -5370) },
+	{ MinLv = 1175, MaxLv = 1499, QuestName = "IceAdmiralQuest", QuestLv = 2, MobName = "Ice Admiral", NpcPos = Vector3.new(5539, 314, -5637), MobPos = Vector3.new(5670, 125, -6030) },
 
 	-- Sea 3 / Max
-	{ MinLv = 1500, MaxLv = 1574, QuestName = "PiratePortQuest", QuestLv = 1, MobName = "Pirate Millionaire", NpcPos = Vector3.new(-290, 44, 5580) },
-	{ MinLv = 1575, MaxLv = 1624, QuestName = "PiratePortQuest", QuestLv = 2, MobName = "Pistol Billionaire", NpcPos = Vector3.new(-290, 44, 5580) },
-	{ MinLv = 1625, MaxLv = 9999, QuestName = "AmazonQuest", QuestLv = 1, MobName = "Dragon Crew Warrior", NpcPos = Vector3.new(5833, 52, -1105) },
+	{ MinLv = 1500, MaxLv = 1574, QuestName = "PiratePortQuest", QuestLv = 1, MobName = "Pirate Millionaire", NpcPos = Vector3.new(-290, 44, 5580), MobPos = Vector3.new(-420, 44, 5535) },
+	{ MinLv = 1575, MaxLv = 1624, QuestName = "PiratePortQuest", QuestLv = 2, MobName = "Pistol Billionaire", NpcPos = Vector3.new(-290, 44, 5580), MobPos = Vector3.new(-340, 75, 5970) },
+	{ MinLv = 1625, MaxLv = 9999, QuestName = "AmazonQuest", QuestLv = 1, MobName = "Dragon Crew Warrior", NpcPos = Vector3.new(5833, 52, -1105), MobPos = Vector3.new(6300, 52, -1210) },
 }
 
 local Toggles = {
@@ -81,10 +78,9 @@ local Toggles = {
 	RemixMusic = true,
 }
 
-local activeTween = nil
-local isTweening = false
 local lastAttack = 0
 local lastQuestTry = 0
+local questAcceptedAt = 0
 local remixSound = nil
 local currentRemixIdx = 1
 
@@ -203,19 +199,30 @@ local function nextRemixTrack()
 end
 
 local function stopMove()
-	isTweening = false
-	if activeTween then
-		pcall(function() activeTween:Cancel() end)
-		activeTween = nil
-	end
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root then
 		pcall(function()
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.AssemblyAngularVelocity = Vector3.zero
+			local bv = root:FindFirstChild("loihud_HoverBV")
+			if bv then bv:Destroy() end
 		end)
 	end
+end
+
+local function ensureHover(root)
+	if not root then return end
+	pcall(function()
+		local bv = root:FindFirstChild("loihud_HoverBV")
+		if not bv then
+			bv = Instance.new("BodyVelocity")
+			bv.Name = "loihud_HoverBV"
+			bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+			bv.Parent = root
+		end
+		bv.Velocity = Vector3.zero
+	end)
 end
 
 local function buildUI()
@@ -469,7 +476,7 @@ end
 buildUI()
 playRemixMusic()
 
-RunService.Stepped:Connect(function()
+RunService.Stepped:Connect(function(_, dt)
 	local char = LocalPlayer.Character
 	if not char then return end
 	local root = char:FindFirstChild("HumanoidRootPart")
@@ -479,11 +486,8 @@ RunService.Stepped:Connect(function()
 				if p:IsA("BasePart") then p.CanCollide = false end
 			end
 		end
-		if isTweening and root then
-			pcall(function()
-				root.AssemblyLinearVelocity = Vector3.zero
-				root.AssemblyAngularVelocity = Vector3.zero
-			end)
+		if root then
+			ensureHover(root)
 		end
 	end
 end)
@@ -520,102 +524,44 @@ local function getQuestForLevel(lv)
 		end
 	end
 	if best then return best end
-	if lv < QuestTable[1].MinLv then
-		return QuestTable[1]
-	end
+	if lv < QuestTable[1].MinLv then return QuestTable[1] end
 	return QuestTable[#QuestTable]
 end
 
-local function hasActiveQuest()
-	local found = false
-	pcall(function()
-		local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-		local main = pg and pg:FindFirstChild("Main")
-		local qFrame = main and main:FindFirstChild("Quest")
-		if qFrame and qFrame.Visible then
-			found = true
-		end
-	end)
-	return found
-end
-
-local function flyToPos(targetPos, lookAtPos)
+local function moveStepToward(targetPos, lookAtPos)
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return end
 
+	ensureHover(root)
 	local delta = targetPos - root.Position
 	local dist = delta.Magnitude
-	local goalCf = lookAtPos and CFrame.lookAt(targetPos, lookAtPos) or CFrame.new(targetPos)
+	local cf = lookAtPos and CFrame.lookAt(targetPos, lookAtPos) or CFrame.new(targetPos)
 
-	if dist <= 12 then
-		if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
-		isTweening = false
+	if dist <= 10 then
 		pcall(function()
 			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-			root.CFrame = goalCf
+			root.CFrame = cf
 		end)
 		return
 	end
 
-	local maxS = math.min(Config.StepDistance, Config.SafeMaxSpeed * Config.StepTime)
-	local stepD = math.min(dist, math.max(1, maxS))
-	local nextPos = root.Position + (delta.Unit * stepD)
+	local speedFactor = math.clamp(1.0 / math.max(0.2, Config.StepTime), 0.4, 2.5)
+	local stepDist = math.min(dist, math.max(18, Config.FlySpeed * speedFactor * 0.08))
+	local nextPos = root.Position + (delta.Unit * stepDist)
 	local nextCf = lookAtPos and CFrame.lookAt(nextPos, lookAtPos) or CFrame.new(nextPos)
-	local dur = math.max(0.05, Config.StepTime)
 
-	if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
-	isTweening = true
-	local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = nextCf })
-	activeTween = tw
-	tw:Play()
-
-	local s0 = os.clock()
-	while tw and tw.PlaybackState == Enum.EasingPlaybackState.Playing do
-		if not Toggles.FarmLevel or (os.clock() - s0) > (dur + 0.35) then
-			break
-		end
-		task.wait(0.03)
-	end
-
-	isTweening = false
-	if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
-end
-
-local function takeQuest(qInfo)
-	if not qInfo then return end
-	if (os.clock() - lastQuestTry) < 1.5 then return end
-
-	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-
-	local distNpc = (root.Position - qInfo.NpcPos).Magnitude
-	if distNpc > 12 then
-		setStatus("Go Quest (" .. math.floor(distNpc) .. "m)", Color3.fromRGB(255, 210, 90))
-		flyToPos(qInfo.NpcPos + Vector3.new(0, 3, 0), qInfo.NpcPos)
-		return
-	end
-
-	lastQuestTry = os.clock()
-	setStatus("Taking Quest...", Color3.fromRGB(120, 235, 180))
 	pcall(function()
-		local r = ReplicatedStorage:FindFirstChild("Remotes")
-		local c = r and r:FindFirstChild("CommF_")
-		if c then
-			c:InvokeServer("StartQuest", qInfo.QuestName, qInfo.QuestLv)
-		end
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = nextCf
 	end)
-	task.wait(0.3)
 end
 
 local function equipWeapon()
 	local char = LocalPlayer.Character
 	local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
 	if not char or not bp then return end
-
 	if char:FindFirstChildOfClass("Tool") then return end
 	for _, tool in ipairs(bp:GetChildren()) do
 		if tool:IsA("Tool") then
@@ -665,9 +611,7 @@ local function findTargetMob(root, preferredName)
 				local hrp = mob:FindFirstChild("HumanoidRootPart")
 				local d = (root.Position - hrp.Position).Magnitude
 				if d < bestDist and d < Config.MaxMobScanDist then
-					bestDist = d
-					bestMob = mob
-					bestHrp = hrp
+					bestDist, bestMob, bestHrp = d, mob, hrp
 				end
 			end
 		end
@@ -679,9 +623,7 @@ local function findTargetMob(root, preferredName)
 				local hrp = mob:FindFirstChild("HumanoidRootPart")
 				local d = (root.Position - hrp.Position).Magnitude
 				if d < bestDist and d < Config.MaxMobScanDist then
-					bestDist = d
-					bestMob = mob
-					bestHrp = hrp
+					bestDist, bestMob, bestHrp = d, mob, hrp
 				end
 			end
 		end
@@ -703,7 +645,7 @@ task.spawn(function()
 				if not root or not hum or hum.Health <= 0 then
 					setStatus("Respawning...", Color3.fromRGB(235, 165, 60))
 					setTarget("None")
-					task.wait(0.5)
+					task.wait(0.4)
 					return
 				end
 
@@ -712,10 +654,23 @@ task.spawn(function()
 				local qInfo = getQuestForLevel(lv)
 				local preferredMob = qInfo and qInfo.MobName or nil
 
-				if Toggles.AutoQuest and qInfo and not hasActiveQuest() then
-					setTarget(qInfo.MobName)
-					takeQuest(qInfo)
-					return
+				if Toggles.AutoQuest and qInfo and (os.clock() - questAcceptedAt) > 12 then
+					local distNpc = (root.Position - qInfo.NpcPos).Magnitude
+					if distNpc > 12 then
+						setTarget(qInfo.MobName)
+						setStatus("Go NPC (" .. math.floor(distNpc) .. "m)", Color3.fromRGB(255, 210, 90))
+						moveStepToward(qInfo.NpcPos + Vector3.new(0, 3, 0), qInfo.NpcPos)
+						return
+					elseif (os.clock() - lastQuestTry) >= 1.5 then
+						lastQuestTry = os.clock()
+						questAcceptedAt = os.clock()
+						setStatus("Take Quest...", Color3.fromRGB(120, 235, 180))
+						pcall(function()
+							local r = ReplicatedStorage:FindFirstChild("Remotes")
+							local c = r and r:FindFirstChild("CommF_")
+							if c then c:InvokeServer("StartQuest", qInfo.QuestName, qInfo.QuestLv) end
+						end)
+					end
 				end
 
 				local mob, mobHrp, dist = findTargetMob(root, preferredMob)
@@ -726,15 +681,19 @@ task.spawn(function()
 
 					equipWeapon()
 					local abovePos = mobHrp.Position + Vector3.new(0, Config.FarmHeight, 0)
-					flyToPos(abovePos, mobHrp.Position)
+					moveStepToward(abovePos, mobHrp.Position)
 
-					if isMobAlive(mob) and (root.Position - mobHrp.Position).Magnitude <= 28 then
+					if isMobAlive(mob) and (root.Position - mobHrp.Position).Magnitude <= 30 then
 						doAttack()
 					end
+				elseif qInfo and qInfo.MobPos then
+					local distSpot = (root.Position - qInfo.MobPos).Magnitude
+					setTarget(qInfo.MobName)
+					setStatus("Fly Spot (" .. math.floor(distSpot) .. "m)", Color3.fromRGB(240, 190, 75))
+					moveStepToward(qInfo.MobPos + Vector3.new(0, Config.FarmHeight, 0), qInfo.MobPos)
 				else
 					setTarget(preferredMob or "None")
 					setStatus("Waiting Mob...", Color3.fromRGB(240, 190, 75))
-					task.wait(0.4)
 				end
 			end)
 			if not ok then
