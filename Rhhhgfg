@@ -1,4 +1,4 @@
--- loihud Kaitun Auto Fruit (Pick + Store + Auto Server Hop)
+-- loihud Kaitun Auto Fruit (Reliable UI + Pick + Store + Auto Hop)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,7 +14,7 @@ local Config = {
 	FlyStepNear = 25,
 	StepWait = 0.08,
 	MaxFruitDist = 8000,
-	ScanBeforeHop = 6, -- Số giây không thấy trái thì tự nhảy server
+	ScanBeforeHop = 6,
 	RemixVolume = 0.6,
 	RemixSoundIds = {
 		"rbxassetid://1845064886",
@@ -193,7 +193,12 @@ local function serverHop()
 end
 
 local function buildUI()
-	local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 15)
+	local pg = nil
+	for _ = 1, 50 do
+		pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		if pg then break end
+		task.wait(0.2)
+	end
 	if not pg then return end
 
 	pcall(function()
@@ -204,6 +209,11 @@ local function buildUI()
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "loihud_KaitunFruitUI"
 	sg.ResetOnSpawn = false
+	sg.DisplayOrder = 999
+	sg.IgnoreGuiInset = true
+	pcall(function()
+		sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	end)
 	sg.Parent = pg
 
 	local miniBtn = Instance.new("TextButton")
@@ -247,4 +257,131 @@ local function buildUI()
 	xBtn.BorderSizePixel = 0
 	xBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	xBtn.Font = Enum.Font.GothamBold
-	x
+	xBtn.TextSize = 12
+	xBtn.Text = "x"
+	xBtn.Parent = box
+	xBtn.MouseButton1Click:Connect(function()
+		box.Visible = false
+	end)
+	miniBtn.MouseButton1Click:Connect(function()
+		box.Visible = not box.Visible
+	end)
+
+	statusLabel = Instance.new("TextLabel")
+	statusLabel.Size = UDim2.new(1, -16, 0, 16)
+	statusLabel.Position = UDim2.new(0, 8, 0, 24)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Text = "Status: Scanning..."
+	statusLabel.TextColor3 = Color3.fromRGB(120, 235, 180)
+	statusLabel.Font = Enum.Font.GothamSemibold
+	statusLabel.TextSize = 11
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+	statusLabel.Parent = box
+
+	fruitLabel = Instance.new("TextLabel")
+	fruitLabel.Size = UDim2.new(1, -16, 0, 16)
+	fruitLabel.Position = UDim2.new(0, 8, 0, 40)
+	fruitLabel.BackgroundTransparency = 1
+	fruitLabel.Text = "Fruit: 0"
+	fruitLabel.TextColor3 = Color3.fromRGB(255, 215, 100)
+	fruitLabel.Font = Enum.Font.GothamBold
+	fruitLabel.TextSize = 11
+	fruitLabel.TextXAlignment = Enum.TextXAlignment.Left
+	fruitLabel.Parent = box
+
+	local function addBtn(key, text, y, cb)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, -16, 0, 22)
+		b.Position = UDim2.new(0, 8, 0, y)
+		b.BorderSizePixel = 0
+		b.TextColor3 = Color3.fromRGB(255, 255, 255)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 11
+		b.Parent = box
+
+		local function paint()
+			local on = Toggles[key]
+			b.Text = text .. ": " .. (on and "ON" or "OFF")
+			b.BackgroundColor3 = on and Color3.fromRGB(24, 155, 95) or Color3.fromRGB(165, 52, 52)
+		end
+
+		paint()
+		b.MouseButton1Click:Connect(function()
+			Toggles[key] = not Toggles[key]
+			paint()
+			if cb then cb(Toggles[key]) end
+		end)
+	end
+
+	addBtn("KaitunFruit", "Kaitun Fruit", 60, function(on)
+		if on then
+			noFruitStartTime = os.clock()
+		else
+			stopHover()
+		end
+	end)
+	addBtn("AutoStore", "Auto Store", 85)
+	addBtn("AutoHop", "Auto Hop", 110, function(on)
+		if on then noFruitStartTime = os.clock() end
+	end)
+	addBtn("Noclip", "Noclip", 135)
+	addBtn("RemixMusic", "Remix", 160, function()
+		playRemixMusic()
+	end)
+
+	local vRow = Instance.new("Frame")
+	vRow.Size = UDim2.new(1, -16, 0, 22)
+	vRow.Position = UDim2.new(0, 8, 0, 188)
+	vRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
+	vRow.BorderSizePixel = 0
+	vRow.Parent = box
+
+	volLabel = Instance.new("TextLabel")
+	volLabel.Size = UDim2.new(1, -60, 1, 0)
+	volLabel.Position = UDim2.new(0, 6, 0, 0)
+	volLabel.BackgroundTransparency = 1
+	volLabel.Text = "Remix Vol: 60%"
+	volLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	volLabel.Font = Enum.Font.GothamBold
+	volLabel.TextSize = 11
+	volLabel.TextXAlignment = Enum.TextXAlignment.Left
+	volLabel.Parent = vRow
+
+	local vMinus = Instance.new("TextButton")
+	vMinus.Size = UDim2.new(0, 24, 0, 18)
+	vMinus.Position = UDim2.new(1, -52, 0.5, -9)
+	vMinus.BackgroundColor3 = Color3.fromRGB(170, 65, 65)
+	vMinus.BorderSizePixel = 0
+	vMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+	vMinus.Font = Enum.Font.GothamBold
+	vMinus.TextSize = 12
+	vMinus.Text = "-"
+	vMinus.Parent = vRow
+	vMinus.MouseButton1Click:Connect(function()
+		Config.RemixVolume = Config.RemixVolume - 0.10
+		refreshRemixVol()
+	end)
+
+	local vPlus = Instance.new("TextButton")
+	vPlus.Size = UDim2.new(0, 24, 0, 18)
+	vPlus.Position = UDim2.new(1, -26, 0.5, -9)
+	vPlus.BackgroundColor3 = Color3.fromRGB(35, 155, 95)
+	vPlus.BorderSizePixel = 0
+	vPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+	vPlus.Font = Enum.Font.GothamBold
+	vPlus.TextSize = 12
+	vPlus.Text = "+"
+	vPlus.Parent = vRow
+	vPlus.MouseButton1Click:Connect(function()
+		Config.RemixVolume = Config.RemixVolume + 0.10
+		refreshRemixVol()
+	end)
+
+	local nextBtn = Instance.new("TextButton")
+	nextBtn.Size = UDim2.new(0.48, -8, 0, 22)
+	nextBtn.Position = UDim2.new(0, 8, 0, 216)
+	nextBtn.BackgroundColor3 = Color3.fromRGB(120, 55, 180)
+	nextBtn.BorderSizePixel = 0
+	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nextBtn.Font = Enum.Font.GothamBold
+	next
