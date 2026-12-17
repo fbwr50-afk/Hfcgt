@@ -1,4 +1,4 @@
--- loihud Auto Chest + Tet Music - Full Server | Smooth | Time 1.00s
+-- loihud Auto Chest + Remix Music + Teleport Mode
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -14,14 +14,15 @@ local Config = {
 	StepTime = 1.00,
 	SafeMaxSpeed = 290,
 	StepDistance = 175,
+	TpHopStep = 220,
 	MaxChestTime = 8,
 	HopWhenEmpty = 4,
-	MusicVolume = 0.6,
-	-- Thay / them ID audio nhac Tet (rbxassetid://ID) vao danh sach duoi neu can
-	TetSoundIds = {
-		"rbxassetid://1843404009",
-		"rbxassetid://1837849285",
-		"rbxassetid://9043887091",
+	RemixVolume = 0.6,
+	-- Thay / them ID audio nhac Remix (rbxassetid://ID) vao danh sach duoi neu can
+	RemixSoundIds = {
+		"rbxassetid://1845064886",
+		"rbxassetid://1843497734",
+		"rbxassetid://9038641621",
 	},
 }
 
@@ -29,7 +30,8 @@ local Toggles = {
 	AutoChest = true,
 	AutoHop = true,
 	Noclip = true,
-	TetMusic = true,
+	TeleportMode = true, -- ON = dịch chuyển tới rương, OFF = bay tween mượt
+	RemixMusic = true,   -- ON = tự bật nhạc Remix khi vào script
 }
 
 local activeTween = nil
@@ -37,8 +39,8 @@ local collectedCount = 0
 local noChestTime = nil
 local skippedOrDone = {}
 local isTweening = false
-local tetSound = nil
-local currentSoundIdx = 1
+local remixSound = nil
+local currentRemixIdx = 1
 
 local statusLabel, countLabel, timeLabel, volLabel
 
@@ -71,50 +73,54 @@ local function refreshTime()
 	end
 end
 
-local function refreshVol()
-	local v = tonumber(Config.MusicVolume) or 0.6
+local function refreshRemixVol()
+	local v = tonumber(Config.RemixVolume) or 0.6
 	if v < 0 then v = 0 end
 	if v > 1 then v = 1 end
-	Config.MusicVolume = math.floor(v * 100 + 0.5) / 100
-	if tetSound then
+	Config.RemixVolume = math.floor(v * 100 + 0.5) / 100
+	if remixSound then
 		pcall(function()
-			tetSound.Volume = Config.MusicVolume
+			remixSound.Volume = Config.RemixVolume
 		end)
 	end
 	if volLabel then
 		pcall(function()
-			volLabel.Text = "Tet Vol: " .. tostring(math.floor(Config.MusicVolume * 100)) .. "%"
+			volLabel.Text = "Remix Vol: " .. tostring(math.floor(Config.RemixVolume * 100)) .. "%"
 		end)
 	end
 end
 
-local function playTetMusic()
-	if not Toggles.TetMusic or #Config.TetSoundIds == 0 then
-		if tetSound then
-			pcall(function() tetSound:Stop() end)
+local function playRemixMusic()
+	if not Toggles.RemixMusic or #Config.RemixSoundIds == 0 then
+		if remixSound then
+			pcall(function() remixSound:Stop() end)
 		end
 		return
 	end
 
+	if currentRemixIdx < 1 or currentRemixIdx > #Config.RemixSoundIds then
+		currentRemixIdx = 1
+	end
+
 	pcall(function()
-		if not tetSound or not tetSound.Parent then
-			local old = SoundService:FindFirstChild("loihud_TetMusic")
+		if not remixSound or not remixSound.Parent then
+			local old = SoundService:FindFirstChild("loihud_RemixMusic")
 			if old then old:Destroy() end
-			tetSound = Instance.new("Sound")
-			tetSound.Name = "loihud_TetMusic"
-			tetSound.Looped = true
-			tetSound.Parent = SoundService
+			remixSound = Instance.new("Sound")
+			remixSound.Name = "loihud_RemixMusic"
+			remixSound.Looped = true
+			remixSound.Parent = SoundService
 		end
-		tetSound.Volume = Config.MusicVolume
-		tetSound.SoundId = Config.TetSoundIds[currentSoundIdx]
-		tetSound:Play()
+		remixSound.Volume = Config.RemixVolume
+		remixSound.SoundId = Config.RemixSoundIds[currentRemixIdx]
+		remixSound:Play()
 	end)
 end
 
-local function nextTetTrack()
-	if #Config.TetSoundIds == 0 then return end
-	currentSoundIdx = (currentSoundIdx % #Config.TetSoundIds) + 1
-	playTetMusic()
+local function nextRemixTrack()
+	if #Config.RemixSoundIds == 0 then return end
+	currentRemixIdx = (currentRemixIdx % #Config.RemixSoundIds) + 1
+	playRemixMusic()
 end
 
 local function stopMove()
@@ -169,7 +175,7 @@ local function buildUI()
 	miniBtn.Parent = sg
 
 	local box = Instance.new("Frame")
-	box.Size = UDim2.new(0, 228, 0, 276)
+	box.Size = UDim2.new(0, 228, 0, 302)
 	box.Position = UDim2.new(0.05, 0, 0.20, 0)
 	box.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
 	box.BorderSizePixel = 0
@@ -181,7 +187,7 @@ local function buildUI()
 	title.Size = UDim2.new(1, -34, 0, 24)
 	title.Position = UDim2.new(0, 8, 0, 2)
 	title.BackgroundTransparency = 1
-	title.Text = "loihud Chest + Tet"
+	title.Text = "loihud Chest + Remix"
 	title.TextColor3 = Color3.fromRGB(110, 240, 170)
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
@@ -254,15 +260,16 @@ local function buildUI()
 	addBtn("AutoChest", "Auto Chest", 66, function(on)
 		if not on then stopMove() end
 	end)
-	addBtn("AutoHop", "Auto Hop", 93)
-	addBtn("Noclip", "Noclip", 120)
-	addBtn("TetMusic", "Tet Music", 147, function(on)
-		playTetMusic()
+	addBtn("TeleportMode", "Teleport Mode", 93)
+	addBtn("AutoHop", "Auto Hop", 120)
+	addBtn("Noclip", "Noclip", 147)
+	addBtn("RemixMusic", "Remix", 174, function()
+		playRemixMusic()
 	end)
 
 	local tRow = Instance.new("Frame")
 	tRow.Size = UDim2.new(1, -16, 0, 24)
-	tRow.Position = UDim2.new(0, 8, 0, 174)
+	tRow.Position = UDim2.new(0, 8, 0, 201)
 	tRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
 	tRow.BorderSizePixel = 0
 	tRow.Parent = box
@@ -310,7 +317,7 @@ local function buildUI()
 
 	local vRow = Instance.new("Frame")
 	vRow.Size = UDim2.new(1, -16, 0, 24)
-	vRow.Position = UDim2.new(0, 8, 0, 201)
+	vRow.Position = UDim2.new(0, 8, 0, 228)
 	vRow.BackgroundColor3 = Color3.fromRGB(30, 36, 52)
 	vRow.BorderSizePixel = 0
 	vRow.Parent = box
@@ -319,7 +326,7 @@ local function buildUI()
 	volLabel.Size = UDim2.new(1, -60, 1, 0)
 	volLabel.Position = UDim2.new(0, 6, 0, 0)
 	volLabel.BackgroundTransparency = 1
-	volLabel.Text = "Tet Vol: 60%"
+	volLabel.Text = "Remix Vol: 60%"
 	volLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 	volLabel.Font = Enum.Font.GothamBold
 	volLabel.TextSize = 11
@@ -337,8 +344,8 @@ local function buildUI()
 	vMinus.Text = "-"
 	vMinus.Parent = vRow
 	vMinus.MouseButton1Click:Connect(function()
-		Config.MusicVolume = Config.MusicVolume - 0.10
-		refreshVol()
+		Config.RemixVolume = Config.RemixVolume - 0.10
+		refreshRemixVol()
 	end)
 
 	local vPlus = Instance.new("TextButton")
@@ -352,25 +359,25 @@ local function buildUI()
 	vPlus.Text = "+"
 	vPlus.Parent = vRow
 	vPlus.MouseButton1Click:Connect(function()
-		Config.MusicVolume = Config.MusicVolume + 0.10
-		refreshVol()
+		Config.RemixVolume = Config.RemixVolume + 0.10
+		refreshRemixVol()
 	end)
 
 	local nextBtn = Instance.new("TextButton")
 	nextBtn.Size = UDim2.new(0.48, -10, 0, 24)
-	nextBtn.Position = UDim2.new(0, 8, 0, 232)
-	nextBtn.BackgroundColor3 = Color3.fromRGB(60, 95, 175)
+	nextBtn.Position = UDim2.new(0, 8, 0, 258)
+	nextBtn.BackgroundColor3 = Color3.fromRGB(120, 55, 180)
 	nextBtn.BorderSizePixel = 0
 	nextBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	nextBtn.Font = Enum.Font.GothamBold
 	nextBtn.TextSize = 11
-	nextBtn.Text = "Next Track"
+	nextBtn.Text = "Next Remix"
 	nextBtn.Parent = box
-	nextBtn.MouseButton1Click:Connect(nextTetTrack)
+	nextBtn.MouseButton1Click:Connect(nextRemixTrack)
 
 	local hopNow = Instance.new("TextButton")
 	hopNow.Size = UDim2.new(0.48, -10, 0, 24)
-	hopNow.Position = UDim2.new(0.52, 2, 0, 232)
+	hopNow.Position = UDim2.new(0.52, 2, 0, 258)
 	hopNow.BackgroundColor3 = Color3.fromRGB(180, 115, 30)
 	hopNow.BorderSizePixel = 0
 	hopNow.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -381,11 +388,11 @@ local function buildUI()
 	hopNow.MouseButton1Click:Connect(hopServer)
 
 	refreshTime()
-	refreshVol()
+	refreshRemixVol()
 end
 
 buildUI()
-playTetMusic()
+playRemixMusic()
 
 RunService.Stepped:Connect(function()
 	local char = LocalPlayer.Character
@@ -448,7 +455,7 @@ local function findChest(root)
 	return bObj, bPos, bDist
 end
 
-local function flyStep(targetPos, chestObj)
+local function moveToChest(targetPos, chestObj)
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -456,6 +463,32 @@ local function flyStep(targetPos, chestObj)
 
 	local goal = targetPos + Vector3.new(0, 0.5, 0)
 	local startT = os.clock()
+
+	if Toggles.TeleportMode then
+		while Toggles.AutoChest and root.Parent and hum.Health > 0 do
+			if chestObj and not isChestOk(chestObj) then break end
+			if (os.clock() - startT) > Config.MaxChestTime then break end
+
+			local delta = goal - root.Position
+			local dist = delta.Magnitude
+			if dist <= 4 then
+				pcall(function()
+					root.AssemblyLinearVelocity = Vector3.zero
+					root.CFrame = CFrame.new(goal)
+				end)
+				break
+			end
+
+			local stepD = math.min(dist, Config.TpHopStep)
+			local nextPos = root.Position + (delta.Unit * stepD)
+			pcall(function()
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.CFrame = CFrame.new(nextPos)
+			end)
+			task.wait(math.max(0.04, Config.StepTime * 0.25))
+		end
+		return
+	end
 
 	while Toggles.AutoChest and root.Parent and hum.Health > 0 do
 		if chestObj and not isChestOk(chestObj) then break end
@@ -480,7 +513,7 @@ local function flyStep(targetPos, chestObj)
 		tw:Play()
 
 		local s0 = os.clock()
-		while tw.PlaybackState == Enum.EasingPlaybackState.Playing do
+		while tw and tw.PlaybackState == Enum.EasingPlaybackState.Playing do
 			if not Toggles.AutoChest or (os.clock() - s0) > (dur + 0.4) then break end
 			if chestObj and not isChestOk(chestObj) then break end
 			task.wait(0.03)
@@ -508,8 +541,9 @@ task.spawn(function()
 				local obj, pos, dist = findChest(root)
 				if pos then
 					noChestTime = nil
-					setStatus("Fly " .. string.format("%.2f", Config.StepTime) .. "s (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
-					flyStep(pos, obj)
+					local modeTag = Toggles.TeleportMode and "TP" or ("Fly " .. string.format("%.2f", Config.StepTime) .. "s")
+					setStatus(modeTag .. " (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
+					moveToChest(pos, obj)
 					task.wait(0.05)
 					if not obj or not obj.Parent or obj:GetAttribute("IsDisabled") then
 						collectedCount = collectedCount + 1
