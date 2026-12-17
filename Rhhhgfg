@@ -1,4 +1,4 @@
--- loihud Auto Farm Level + Remix Music (Sea 2 Lv.1059+ Ready)
+-- loihud Farm Level (Like Video) + Remix Music
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -13,9 +13,9 @@ local Config = {
 	StepTime = 1.00,
 	SafeMaxSpeed = 290,
 	StepDistance = 175,
-	FarmHeight = 13,
-	AttackDelay = 0.14,
-	MaxMobScanDist = 5000,
+	FarmHeight = 9.5,
+	AttackDelay = 0.12,
+	MaxMobScanDist = 5500,
 	AutoQuest = true,
 	AutoHaki = true,
 	RemixVolume = 0.6,
@@ -26,16 +26,51 @@ local Config = {
 	},
 }
 
--- Bang Quest Sea 2 (tap trung vung Lv.1000 - 1150+ va cac moc Sea 2)
 local QuestTable = {
+	-- Sea 1
+	{ MinLv = 1, MaxLv = 9, QuestName = "BanditQuest1", QuestLv = 1, MobName = "Bandit", NpcPos = Vector3.new(1060, 16.5, 1547) },
+	{ MinLv = 10, MaxLv = 14, QuestName = "JungleQuest", QuestLv = 1, MobName = "Monkey", NpcPos = Vector3.new(-1598, 35.5, 153) },
+	{ MinLv = 15, MaxLv = 29, QuestName = "JungleQuest", QuestLv = 2, MobName = "Gorilla", NpcPos = Vector3.new(-1598, 35.5, 153) },
+	{ MinLv = 30, MaxLv = 39, QuestName = "BuggyQuest1", QuestLv = 1, MobName = "Pirate", NpcPos = Vector3.new(-1141, 4.8, 3828) },
+	{ MinLv = 40, MaxLv = 59, QuestName = "BuggyQuest1", QuestLv = 2, MobName = "Brute", NpcPos = Vector3.new(-1141, 4.8, 3828) },
+	{ MinLv = 60, MaxLv = 74, QuestName = "DesertQuest", QuestLv = 1, MobName = "Desert Bandit", NpcPos = Vector3.new(894, 6.4, 4390) },
+	{ MinLv = 75, MaxLv = 89, QuestName = "DesertQuest", QuestLv = 2, MobName = "Desert Officer", NpcPos = Vector3.new(894, 6.4, 4390) },
+	{ MinLv = 90, MaxLv = 99, QuestName = "SnowQuest", QuestLv = 1, MobName = "Snow Bandit", NpcPos = Vector3.new(1389, 87.3, -1298) },
+	{ MinLv = 100, MaxLv = 119, QuestName = "SnowQuest", QuestLv = 2, MobName = "Snowman", NpcPos = Vector3.new(1389, 87.3, -1298) },
+	{ MinLv = 120, MaxLv = 149, QuestName = "MarineQuest2", QuestLv = 1, MobName = "Chief Petty Officer", NpcPos = Vector3.new(-5039, 27.4, 4324) },
+	{ MinLv = 150, MaxLv = 174, QuestName = "SkyQuest", QuestLv = 1, MobName = "Sky Bandit", NpcPos = Vector3.new(-4839, 716.4, -2619) },
+	{ MinLv = 175, MaxLv = 199, QuestName = "SkyQuest", QuestLv = 2, MobName = "Dark Master", NpcPos = Vector3.new(-4839, 716.4, -2619) },
+	{ MinLv = 200, MaxLv = 249, QuestName = "PrisonQuest", QuestLv = 1, MobName = "Prisoner", NpcPos = Vector3.new(4854, 5.7, 740) },
+	{ MinLv = 250, MaxLv = 299, QuestName = "PrisonQuest", QuestLv = 2, MobName = "Dangerous Prisoner", NpcPos = Vector3.new(4854, 5.7, 740) },
+	{ MinLv = 300, MaxLv = 324, QuestName = "ColosseumQuest", QuestLv = 1, MobName = "Toga Warrior", NpcPos = Vector3.new(-1580, 6.4, -2986) },
+	{ MinLv = 325, MaxLv = 374, QuestName = "ColosseumQuest", QuestLv = 2, MobName = "Gladiator", NpcPos = Vector3.new(-1580, 6.4, -2986) },
+	{ MinLv = 375, MaxLv = 399, QuestName = "MagmaQuest", QuestLv = 1, MobName = "Military Soldier", NpcPos = Vector3.new(-5313, 12.3, 8515) },
+	{ MinLv = 400, MaxLv = 449, QuestName = "MagmaQuest", QuestLv = 2, MobName = "Military Spy", NpcPos = Vector3.new(-5313, 12.3, 8515) },
+	{ MinLv = 450, MaxLv = 474, QuestName = "FishmanQuest", QuestLv = 1, MobName = "Fishman Warrior", NpcPos = Vector3.new(61122, 18.5, 1569) },
+	{ MinLv = 475, MaxLv = 524, QuestName = "FishmanQuest", QuestLv = 2, MobName = "Fishman Commando", NpcPos = Vector3.new(61122, 18.5, 1569) },
+	{ MinLv = 525, MaxLv = 549, QuestName = "SkyExp1Quest", QuestLv = 1, MobName = "God's Guard", NpcPos = Vector3.new(-4721, 845.3, -1953) },
+	{ MinLv = 550, MaxLv = 624, QuestName = "SkyExp1Quest", QuestLv = 2, MobName = "Shanda", NpcPos = Vector3.new(-7859, 5544.2, -381) },
+	{ MinLv = 625, MaxLv = 649, QuestName = "SkyExp2Quest", QuestLv = 1, MobName = "Royal Squad", NpcPos = Vector3.new(-7906, 5635.9, -1413) },
+	{ MinLv = 650, MaxLv = 699, QuestName = "SkyExp2Quest", QuestLv = 2, MobName = "Royal Soldier", NpcPos = Vector3.new(-7906, 5635.9, -1413) },
+
+	-- Sea 2
+	{ MinLv = 700, MaxLv = 724, QuestName = "Area1Quest", QuestLv = 1, MobName = "Raider", NpcPos = Vector3.new(-427, 73, 1836) },
+	{ MinLv = 725, MaxLv = 774, QuestName = "Area1Quest", QuestLv = 2, MobName = "Mercenary", NpcPos = Vector3.new(-427, 73, 1836) },
+	{ MinLv = 775, MaxLv = 799, QuestName = "Area2Quest", QuestLv = 1, MobName = "Swan Pirate", NpcPos = Vector3.new(635, 73, 918) },
+	{ MinLv = 800, MaxLv = 874, QuestName = "Area2Quest", QuestLv = 2, MobName = "Factory Staff", NpcPos = Vector3.new(635, 73, 918) },
+	{ MinLv = 875, MaxLv = 924, QuestName = "MarineQuest3", QuestLv = 1, MobName = "Marine Lieutenant", NpcPos = Vector3.new(-2441, 73, -3217) },
+	{ MinLv = 925, MaxLv = 949, QuestName = "MarineQuest3", QuestLv = 2, MobName = "Marine Captain", NpcPos = Vector3.new(-2441, 73, -3217) },
+	{ MinLv = 950, MaxLv = 974, QuestName = "ZombieQuest", QuestLv = 1, MobName = "Zombie", NpcPos = Vector3.new(-5497, 48, -795) },
+	{ MinLv = 975, MaxLv = 999, QuestName = "ZombieQuest", QuestLv = 2, MobName = "Vampire", NpcPos = Vector3.new(-5497, 48, -795) },
 	{ MinLv = 1000, MaxLv = 1049, QuestName = "ForgottenQuest", QuestLv = 1, MobName = "Water Fighter", NpcPos = Vector3.new(-3054, 236, -10147) },
-	{ MinLv = 1050, MaxLv = 1099, QuestName = "ForgottenQuest", QuestLv = 2, MobName = "Tide Keeper", NpcPos = Vector3.new(-3054, 236, -10147) },
-	{ MinLv = 1100, MaxLv = 1174, QuestName = "IceAdmiralQuest", QuestLv = 1, MobName = "Snow Lurker", NpcPos = Vector3.new(5539, 314, -5637) },
-	{ MinLv = 1175, MaxLv = 1249, QuestName = "IceAdmiralQuest", QuestLv = 2, MobName = "Ice Admiral", NpcPos = Vector3.new(5539, 314, -5637) },
-	{ MinLv = 875, MaxLv = 924, QuestName = "Area1Quest", QuestLv = 1, MobName = "Raider", NpcPos = Vector3.new(-427, 73, 1836) },
-	{ MinLv = 925, MaxLv = 949, QuestName = "Area1Quest", QuestLv = 2, MobName = "Mercenary", NpcPos = Vector3.new(-427, 73, 1836) },
-	{ MinLv = 950, MaxLv = 974, QuestName = "Area2Quest", QuestLv = 1, MobName = "Swan Pirate", NpcPos = Vector3.new(635, 73, 918) },
-	{ MinLv = 975, MaxLv = 999, QuestName = "Area2Quest", QuestLv = 2, MobName = "Factory Staff", NpcPos = Vector3.new(635, 73, 918) },
+	{ MinLv = 1050, MaxLv = 1099, QuestName = "FrostQuest", QuestLv = 1, MobName = "Winter Warrior", NpcPos = Vector3.new(1316, 130, -1324) },
+	{ MinLv = 1100, MaxLv = 1174, QuestName = "FrostQuest", QuestLv = 2, MobName = "Snow Lurker", NpcPos = Vector3.new(1316, 130, -1324) },
+	{ MinLv = 1175, MaxLv = 1499, QuestName = "IceAdmiralQuest", QuestLv = 2, MobName = "Ice Admiral", NpcPos = Vector3.new(5539, 314, -5637) },
+
+	-- Sea 3 / Max
+	{ MinLv = 1500, MaxLv = 1574, QuestName = "PiratePortQuest", QuestLv = 1, MobName = "Pirate Millionaire", NpcPos = Vector3.new(-290, 44, 5580) },
+	{ MinLv = 1575, MaxLv = 1624, QuestName = "PiratePortQuest", QuestLv = 2, MobName = "Pistol Billionaire", NpcPos = Vector3.new(-290, 44, 5580) },
+	{ MinLv = 1625, MaxLv = 9999, QuestName = "AmazonQuest", QuestLv = 1, MobName = "Dragon Crew Warrior", NpcPos = Vector3.new(5833, 52, -1105) },
 }
 
 local Toggles = {
@@ -91,7 +126,7 @@ local function refreshLevelUI()
 	local lv = getPlayerLevel()
 	if lvLabel then
 		pcall(function()
-			lvLabel.Text = "Level: " .. tostring(lv)
+			lvLabel.Text = "Lv: " .. tostring(lv)
 		end)
 	end
 	return lv
@@ -260,10 +295,10 @@ local function buildUI()
 	statusLabel.Parent = box
 
 	lvLabel = Instance.new("TextLabel")
-	lvLabel.Size = UDim2.new(0.42, -8, 0, 16)
+	lvLabel.Size = UDim2.new(0.40, -8, 0, 16)
 	lvLabel.Position = UDim2.new(0, 8, 0, 40)
 	lvLabel.BackgroundTransparency = 1
-	lvLabel.Text = "Lv: 1059"
+	lvLabel.Text = "Lv: 1"
 	lvLabel.TextColor3 = Color3.fromRGB(110, 220, 255)
 	lvLabel.Font = Enum.Font.GothamBold
 	lvLabel.TextSize = 11
@@ -271,8 +306,8 @@ local function buildUI()
 	lvLabel.Parent = box
 
 	targetLabel = Instance.new("TextLabel")
-	targetLabel.Size = UDim2.new(0.58, -8, 0, 16)
-	targetLabel.Position = UDim2.new(0.42, 0, 0, 40)
+	targetLabel.Size = UDim2.new(0.60, -8, 0, 16)
+	targetLabel.Position = UDim2.new(0.40, 0, 0, 40)
 	targetLabel.BackgroundTransparency = 1
 	targetLabel.Text = "Target: None"
 	targetLabel.TextColor3 = Color3.fromRGB(255, 215, 100)
@@ -478,12 +513,17 @@ local function ensureHaki()
 end
 
 local function getQuestForLevel(lv)
+	local best = nil
 	for _, q in ipairs(QuestTable) do
 		if lv >= q.MinLv and lv <= q.MaxLv then
-			return q
+			best = q
 		end
 	end
-	return nil
+	if best then return best end
+	if lv < QuestTable[1].MinLv then
+		return QuestTable[1]
+	end
+	return QuestTable[#QuestTable]
 end
 
 local function hasActiveQuest()
