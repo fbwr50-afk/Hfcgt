@@ -1,6 +1,5 @@
--- loihud Farm Level (Fast Smooth Fly + Remix Music)
+-- loihud Farm Level (Direct Step + Remix Music)
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualInputManager = game:GetService("VirtualInputManager")
@@ -10,12 +9,12 @@ local LocalPlayer = Players.LocalPlayer
 
 local Config = {
 	Team = "Pirates",
-	StepTime = 0.45,
-	FlyStepFar = 75,
-	FlyStepNear = 28,
+	StepTime = 0.25,
+	FlyStepFar = 95,
+	FlyStepNear = 30,
 	FarmHeight = 9.5,
 	AttackDelay = 0.12,
-	MaxMobScanDist = 6500,
+	MaxMobScanDist = 7000,
 	AutoQuest = true,
 	AutoHaki = true,
 	RemixVolume = 0.6,
@@ -80,8 +79,6 @@ local Toggles = {
 	RemixMusic = true,
 }
 
-local activeTween = nil
-local isTweening = false
 local lastAttack = 0
 local lastQuestTry = 0
 local questAcceptedAt = 0
@@ -141,9 +138,9 @@ local function setTarget(txt)
 end
 
 local function refreshTime()
-	local t = tonumber(Config.StepTime) or 0.45
-	if t < 0.15 then t = 0.15 end
-	if t > 3.00 then t = 3.00 end
+	local t = tonumber(Config.StepTime) or 0.25
+	if t < 0.08 then t = 0.08 end
+	if t > 2.00 then t = 2.00 end
 	Config.StepTime = math.floor(t * 100 + 0.5) / 100
 	if timeLabel then
 		pcall(function()
@@ -203,11 +200,6 @@ local function nextRemixTrack()
 end
 
 local function stopMove()
-	isTweening = false
-	if activeTween then
-		pcall(function() activeTween:Cancel() end)
-		activeTween = nil
-	end
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root then
@@ -380,7 +372,7 @@ local function buildUI()
 	timeLabel.Size = UDim2.new(1, -60, 1, 0)
 	timeLabel.Position = UDim2.new(0, 6, 0, 0)
 	timeLabel.BackgroundTransparency = 1
-	timeLabel.Text = "Time: 0.45s"
+	timeLabel.Text = "Time: 0.25s"
 	timeLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 	timeLabel.Font = Enum.Font.GothamBold
 	timeLabel.TextSize = 11
@@ -503,233 +495,4 @@ end)
 
 local function ensureTeam()
 	if LocalPlayer.Team then return true end
-	setStatus("Choosing Team...", Color3.fromRGB(235, 175, 60))
-	pcall(function()
-		local r = ReplicatedStorage:FindFirstChild("Remotes")
-		local c = r and r:FindFirstChild("CommF_")
-		if c then c:InvokeServer("SetTeam", Config.Team) end
-	end)
-	task.wait(1)
-	return LocalPlayer.Team ~= nil
-end
-
-local function ensureHaki()
-	if not Config.AutoHaki then return end
-	local char = LocalPlayer.Character
-	if char and not char:FindFirstChild("HasBuso") then
-		pcall(function()
-			local r = ReplicatedStorage:FindFirstChild("Remotes")
-			local c = r and r:FindFirstChild("CommF_")
-			if c then c:InvokeServer("Buso") end
-		end)
-	end
-end
-
-local function getQuestForLevel(lv)
-	local best = nil
-	for _, q in ipairs(QuestTable) do
-		if lv >= q.MinLv and lv <= q.MaxLv then
-			best = q
-		end
-	end
-	if best then return best end
-	if lv < QuestTable[1].MinLv then return QuestTable[1] end
-	return QuestTable[#QuestTable]
-end
-
-local function flySmoothStep(targetPos, lookAtPos)
-	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not root or not hum or hum.Health <= 0 then return end
-
-	ensureHover(root)
-	local delta = targetPos - root.Position
-	local dist = delta.Magnitude
-	local finalCf = lookAtPos and CFrame.lookAt(targetPos, lookAtPos) or CFrame.new(targetPos)
-
-	if dist <= 12 then
-		if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
-		isTweening = false
-		pcall(function()
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = finalCf
-		end)
-		return
-	end
-
-	local stepMax = dist > 80 and Config.FlyStepFar or Config.FlyStepNear
-	local stepD = math.min(dist, stepMax)
-	local nextPos = root.Position + (delta.Unit * stepD)
-	local nextCf = lookAtPos and CFrame.lookAt(nextPos, lookAtPos) or CFrame.new(nextPos)
-	local dur = math.max(0.06, Config.StepTime * 0.25)
-
-	if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
-	isTweening = true
-	local tw = TweenService:Create(root, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = nextCf })
-	activeTween = tw
-	tw:Play()
-
-	local t0 = os.clock()
-	while tw and tw.PlaybackState == Enum.EasingPlaybackState.Playing do
-		if not Toggles.FarmLevel or (os.clock() - t0) > (dur + 0.15) then
-			break
-		end
-		task.wait(0.02)
-	end
-
-	isTweening = false
-	if activeTween then pcall(function() activeTween:Cancel() end) activeTween = nil end
-end
-
-local function equipWeapon()
-	local char = LocalPlayer.Character
-	local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
-	if not char or not bp then return end
-	if char:FindFirstChildOfClass("Tool") then return end
-	for _, tool in ipairs(bp:GetChildren()) do
-		if tool:IsA("Tool") then
-			pcall(function() tool.Parent = char end)
-			break
-		end
-	end
-end
-
-local function doAttack()
-	if not Toggles.AutoAttack then return end
-	if (os.clock() - lastAttack) < Config.AttackDelay then return end
-	lastAttack = os.clock()
-
-	local char = LocalPlayer.Character
-	local tool = char and char:FindFirstChildOfClass("Tool")
-	if tool then
-		pcall(function() tool:Activate() end)
-	end
-
-	pcall(function()
-		local cam = workspace.CurrentCamera
-		local vp = cam and cam.ViewportSize or Vector2.new(800, 450)
-		local x = vp.X * 0.75
-		local y = vp.Y * 0.65
-		VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
-		task.wait(0.02)
-		VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
-	end)
-end
-
-local function isMobAlive(mob)
-	if not mob or not mob.Parent then return false end
-	local hum = mob:FindFirstChildOfClass("Humanoid")
-	local hrp = mob:FindFirstChild("HumanoidRootPart")
-	return hum and hrp and hum.Health > 0
-end
-
-local function findTargetMob(root, preferredName)
-	local enemies = workspace:FindFirstChild("Enemies")
-	if not enemies then return nil, nil, math.huge end
-
-	local bestMob, bestHrp, bestDist = nil, nil, math.huge
-	for _, mob in ipairs(enemies:GetChildren()) do
-		if isMobAlive(mob) then
-			if not preferredName or string.lower(mob.Name) == string.lower(preferredName) then
-				local hrp = mob:FindFirstChild("HumanoidRootPart")
-				local d = (root.Position - hrp.Position).Magnitude
-				if d < bestDist and d < Config.MaxMobScanDist then
-					bestDist, bestMob, bestHrp = d, mob, hrp
-				end
-			end
-		end
-	end
-
-	if not bestMob and preferredName then
-		for _, mob in ipairs(enemies:GetChildren()) do
-			if isMobAlive(mob) then
-				local hrp = mob:FindFirstChild("HumanoidRootPart")
-				local d = (root.Position - hrp.Position).Magnitude
-				if d < bestDist and d < Config.MaxMobScanDist then
-					bestDist, bestMob, bestHrp = d, mob, hrp
-				end
-			end
-		end
-	end
-
-	return bestMob, bestHrp, bestDist
-end
-
-task.spawn(function()
-	while true do
-		if Toggles.FarmLevel then
-			local ok, err = pcall(function()
-				if not ensureTeam() then return end
-
-				local lv = refreshLevelUI()
-				local char = LocalPlayer.Character
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				if not root or not hum or hum.Health <= 0 then
-					setStatus("Respawning...", Color3.fromRGB(235, 165, 60))
-					setTarget("None")
-					task.wait(0.4)
-					return
-				end
-
-				ensureHaki()
-
-				local qInfo = getQuestForLevel(lv)
-				local preferredMob = qInfo and qInfo.MobName or nil
-
-				if Toggles.AutoQuest and qInfo and (os.clock() - questAcceptedAt) > 10 then
-					local distNpc = (root.Position - qInfo.NpcPos).Magnitude
-					if distNpc > 14 and distNpc < 2500 then
-						setTarget(qInfo.MobName)
-						setStatus("Go NPC (" .. math.floor(distNpc) .. "m)", Color3.fromRGB(255, 210, 90))
-						flySmoothStep(qInfo.NpcPos + Vector3.new(0, 3, 0), qInfo.NpcPos)
-						return
-					elseif distNpc <= 14 and (os.clock() - lastQuestTry) >= 1.5 then
-						lastQuestTry = os.clock()
-						questAcceptedAt = os.clock()
-						setStatus("Take Quest...", Color3.fromRGB(120, 235, 180))
-						pcall(function()
-							local r = ReplicatedStorage:FindFirstChild("Remotes")
-							local c = r and r:FindFirstChild("CommF_")
-							if c then c:InvokeServer("StartQuest", qInfo.QuestName, qInfo.QuestLv) end
-						end)
-					elseif distNpc >= 2500 then
-						questAcceptedAt = os.clock()
-					end
-				end
-
-				local mob, mobHrp, dist = findTargetMob(root, preferredMob)
-				if mob and mobHrp then
-					local hp = math.floor(mob:FindFirstChildOfClass("Humanoid").Health)
-					setTarget(mob.Name .. " [" .. hp .. "]")
-					setStatus("FarmLv (" .. math.floor(dist) .. "m)", Color3.fromRGB(95, 190, 255))
-
-					equipWeapon()
-					local abovePos = mobHrp.Position + Vector3.new(0, Config.FarmHeight, 0)
-					flySmoothStep(abovePos, mobHrp.Position)
-
-					if isMobAlive(mob) and (root.Position - mobHrp.Position).Magnitude <= 30 then
-						doAttack()
-					end
-				elseif qInfo and qInfo.MobPos then
-					local distSpot = (root.Position - qInfo.MobPos).Magnitude
-					setTarget(qInfo.MobName)
-					setStatus("Fly Spot (" .. math.floor(distSpot) .. "m)", Color3.fromRGB(240, 190, 75))
-					flySmoothStep(qInfo.MobPos + Vector3.new(0, Config.FarmHeight, 0), qInfo.MobPos)
-				else
-					setTarget(preferredMob or "None")
-					setStatus("Waiting Mob...", Color3.fromRGB(240, 190, 75))
-				end
-			end)
-			if not ok then
-				setStatus("Err: " .. tostring(err):sub(1, 24), Color3.fromRGB(255, 90, 90))
-			end
-		else
-			stopMove()
-			setStatus("OFF", Color3.fromRGB(235, 100, 100))
-			task.wait(0.2)
-		end
-		task.wait(0.02)
-	end
-end)
+	setStatus("Choosing Team...", Color3.fromRGB(23
